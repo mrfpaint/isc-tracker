@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.72</div>
+        <div class="auth-tagline">FIELD ONE · v4.73</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -6042,7 +6042,12 @@ function pgrpChange(idx) {
   sv('pname-'+idx,'');
   document.getElementById('plegacy-'+idx)?.remove();
   if (!grp || !_prodMaster) { skuSel.innerHTML = '<option value="">— Select Product Group first —</option>'; skuSel.disabled = true; return; }
-  const skus = (_prodMaster.data[cat]||{})[grp] || [];
+  // v4.73: smallest pack first, and only packs up to 4 litres. A group that has nothing that small
+  // (drums only) lists all its packs, so a product can still be picked.
+  const litres = s => { const n = parseFloat(s.pack); return isNaN(n) ? Infinity : n; };
+  const sorted = ((_prodMaster.data[cat]||{})[grp] || []).slice().sort((a,b)=>litres(a)-litres(b) || String(a.desc).localeCompare(String(b.desc)));
+  const small = sorted.filter(s=>litres(s)<=4);
+  const skus = small.length ? small : sorted;
   skuSel.innerHTML = '<option value="">— Select SKU —</option>' + skus.map(s=>{
     const label = `${s.desc} · ${s.pack} (${s.code})`;
     return `<option value="${label.replace(/"/g,'&quot;')}">${label}</option>`;
