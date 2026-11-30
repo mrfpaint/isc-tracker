@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.73</div>
+        <div class="auth-tagline">FIELD ONE · v4.74</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -869,10 +869,10 @@
     <div id="act-result"><div style="text-align:center;color:#999;padding:40px 10px;font-size:13px">Search and select an employee above to see their activity.</div></div>
   </div>
 
-  <!-- ═══ REPORTS TAB (Admin / RSM / Viewer) ═══ -->
+  <!-- ═══ REPORTS TAB (Admin / RSM / ASM / Viewer) ═══ -->
   <div id="tab-reports" class="main-content" style="display:none">
     <div class="page-title">Reports</div>
-    <div class="page-subtitle">Organisation-wide reports for any date range</div>
+    <div class="page-subtitle" id="rep-subtitle">Organisation-wide reports for any date range</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
       <input type="date" id="rep-from" style="padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:13px;font-family:'DM Sans',sans-serif">
       <span style="font-size:12px;color:#999">to</span>
@@ -3526,7 +3526,7 @@ function buildNav() {
   if (currentUser.role==='isc') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.role==='asm') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
   } else if (currentUser.role==='bdo') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('bdosites',this)"><span class="nav-icon">📋</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.role==='rsm') {
@@ -4056,6 +4056,9 @@ function renderReportsTab() {
   const f=document.getElementById('rep-from'), t=document.getElementById('rep-to');
   if (f && !f.value) { const d=new Date(); d.setDate(d.getDate()-6); f.value=localDateStr(d); }
   if (t && !t.value) t.value = todayStr();
+  const s=document.getElementById('rep-subtitle');
+  if (s) s.textContent = currentUser.role==='asm' ? 'Reports for your team, for any date range'
+    : currentUser.role==='rsm' ? 'Reports for your region, for any date range' : 'Organisation-wide reports for any date range';
 }
 
 // One of the "Today / Last 7 days / Last 30 days / This month" quick-pick buttons: sets the from/to dates and immediately runs the report.
