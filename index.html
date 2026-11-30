@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.71</div>
+        <div class="auth-tagline">FIELD ONE · v4.72</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -1317,7 +1317,7 @@
           </select>
         </div>
         <div class="form-group"><label class="form-label">Customer Name / Site Supervisor *</label><input type="text" class="form-input" id="entry-customer" placeholder="e.g. Mr. Ramesh Kumar"></div>
-        <div class="form-group"><label class="form-label">Customer Phone</label><input type="tel" class="form-input" id="entry-custphone" placeholder="10-digit mobile number"></div>
+        <div class="form-group"><label class="form-label">Customer Phone</label><input type="tel" class="form-input" id="entry-custphone" placeholder="10-digit mobile number"><div id="entry-custphone-status" style="font-size:11px;color:var(--gray);margin-top:4px"></div></div>
         <div class="form-group">
           <label class="form-label">Customer Type *</label>
           <select class="form-select" id="entry-custtype">
@@ -1410,9 +1410,8 @@
         <div class="form-group"><label class="form-label">Competitor Brand Currently Used</label><input type="text" class="form-input" id="entry-competitor" placeholder="e.g. Asian Paints, Nerolac"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="form-group" style="margin:0"><label class="form-label">Lead Date *</label><input type="date" class="form-input" id="entry-leaddate"></div>
-          <div class="form-group" style="margin:0"><label class="form-label">Sample Date</label><input type="date" class="form-input" id="entry-sampledate"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">Conversion Date</label><input type="date" class="form-input" id="entry-conversiondate"></div>
         </div>
-        <div class="form-group" style="margin-top:10px"><label class="form-label">Conversion Date</label><input type="date" class="form-input" id="entry-conversiondate"></div>
       </div>
 
       <!-- STEP 3: PRODUCTS -->
@@ -1420,10 +1419,12 @@
         <div class="step-section-title">🎨 Products Pitched</div>
         <div id="product-rows"></div>
         <button class="btn-add-row" onclick="addProductRow()">+ Add Another Product</button>
-        <div class="form-group" style="margin-top:16px"><label class="form-label">Estimated Site Value (₹)</label><input type="number" class="form-input" id="entry-sitevalue" placeholder="e.g. 150000"></div>
+        <!-- v4.72: Sample Date moved here from the Site step; Estimated Site Value is no longer asked for -->
+        <div class="form-group" style="margin-top:16px"><label class="form-label">Sample Date</label><input type="date" class="form-input" id="entry-sampledate"></div>
 
-        <!-- SAMPLING MATERIALS -->
-        <div class="step-section-title" style="margin-top:20px">🧪 Material Given for Sampling</div>
+        <!-- SAMPLING MATERIALS — v4.72: shown (and mandatory) only when editing an entry, not on a new one -->
+        <div id="sample-section" style="display:none">
+        <div class="step-section-title" style="margin-top:20px">🧪 Material Given for Sampling *</div>
         <div id="sample-rows">
           <div class="sample-row" id="sr-0" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
             <input type="text" class="form-input" id="smat-0" placeholder="Material name" style="flex:1">
@@ -1431,6 +1432,7 @@
           </div>
         </div>
         <button class="btn-add-row" onclick="addSampleRow()">+ Add Sample Material</button>
+        </div>
 
         <!-- ORDER TABLE -->
         <div class="step-section-title" style="margin-top:20px">📦 Order Details</div>
@@ -1439,19 +1441,19 @@
             <thead>
               <tr style="background:#f3f4f6">
                 <th style="padding:8px 6px;text-align:left;font-weight:600;color:var(--dark);border-bottom:1.5px solid var(--border)">#</th>
-                <th style="padding:8px 6px;text-align:left;font-weight:600;color:var(--dark);border-bottom:1.5px solid var(--border)">Dealer</th>
+                <th style="padding:8px 6px;text-align:left;font-weight:600;color:var(--dark);border-bottom:1.5px solid var(--border)">Dealer Code</th>
                 <th style="padding:8px 6px;text-align:left;font-weight:600;color:var(--dark);border-bottom:1.5px solid var(--border)">Material</th>
                 <th style="padding:8px 6px;text-align:left;font-weight:600;color:var(--dark);border-bottom:1.5px solid var(--border)">Vol (L)</th>
                 <th style="padding:8px 6px;text-align:left;font-weight:600;color:var(--dark);border-bottom:1.5px solid var(--border)">Val (₹)</th>
               </tr>
             </thead>
             <tbody id="order-rows">
-              <tr class="order-row" id="or-0"><td style="padding:6px 4px;color:var(--gray);font-size:11px">1</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-0" placeholder="Dealer" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-0" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-0" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-0" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
-              <tr class="order-row" id="or-1"><td style="padding:6px 4px;color:var(--gray);font-size:11px">2</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-1" placeholder="Dealer" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-1" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-1" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-1" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
-              <tr class="order-row" id="or-2"><td style="padding:6px 4px;color:var(--gray);font-size:11px">3</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-2" placeholder="Dealer" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-2" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-2" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-2" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
-              <tr class="order-row" id="or-3"><td style="padding:6px 4px;color:var(--gray);font-size:11px">4</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-3" placeholder="Dealer" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-3" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-3" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-3" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
-              <tr class="order-row" id="or-4"><td style="padding:6px 4px;color:var(--gray);font-size:11px">5</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-4" placeholder="Dealer" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-4" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-4" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-4" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
-              <tr class="order-row" id="or-5"><td style="padding:6px 4px;color:var(--gray);font-size:11px">6</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-5" placeholder="Dealer" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-5" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-5" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-5" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
+              <tr class="order-row" id="or-0"><td style="padding:6px 4px;color:var(--gray);font-size:11px">1</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-0" placeholder="6-digit code" inputmode="numeric" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-0" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-0" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-0" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
+              <tr class="order-row" id="or-1"><td style="padding:6px 4px;color:var(--gray);font-size:11px">2</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-1" placeholder="6-digit code" inputmode="numeric" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-1" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-1" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-1" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
+              <tr class="order-row" id="or-2"><td style="padding:6px 4px;color:var(--gray);font-size:11px">3</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-2" placeholder="6-digit code" inputmode="numeric" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-2" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-2" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-2" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
+              <tr class="order-row" id="or-3"><td style="padding:6px 4px;color:var(--gray);font-size:11px">4</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-3" placeholder="6-digit code" inputmode="numeric" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-3" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-3" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-3" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
+              <tr class="order-row" id="or-4"><td style="padding:6px 4px;color:var(--gray);font-size:11px">5</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-4" placeholder="6-digit code" inputmode="numeric" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-4" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-4" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-4" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
+              <tr class="order-row" id="or-5"><td style="padding:6px 4px;color:var(--gray);font-size:11px">6</td><td style="padding:4px 2px"><input type="text" class="form-input" id="odlr-5" placeholder="6-digit code" inputmode="numeric" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="text" class="form-input" id="omat-5" placeholder="Material" style="font-size:11px;padding:6px 8px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="ovol-5" placeholder="0" style="font-size:11px;padding:6px 8px;width:60px"></td><td style="padding:4px 2px"><input type="number" class="form-input" id="oval-5" placeholder="0" style="font-size:11px;padding:6px 8px;width:70px"></td></tr>
             </tbody>
           </table>
         </div>
@@ -2005,7 +2007,7 @@
       <option value="">— Select —</option><option>New Site</option><option>Existing Site</option>
     </select></div>
     <div class="form-group"><label class="form-label">Customer / Site Supervisor *</label><input type="text" class="form-input" id="as-custname" placeholder="e.g. Mr. Ramesh Kumar"></div>
-    <div class="form-group"><label class="form-label">Customer Phone</label><input type="tel" class="form-input" id="as-custphone" placeholder="10-digit mobile"></div>
+    <div class="form-group"><label class="form-label">Customer Phone</label><input type="tel" class="form-input" id="as-custphone" placeholder="10-digit mobile"><div id="as-custphone-status" style="font-size:11px;color:var(--gray);margin-top:4px"></div></div>
     <div class="form-group"><label class="form-label">Customer Type</label><select class="form-select" id="as-custtype">
       <option value="">— Select —</option>
       <option>Individual Home Owner</option><option>Builder / Developer</option><option>Committee Member</option><option>Contractor</option>
@@ -4773,6 +4775,7 @@ async function openActivityForm(type) {
      'as-competitor','as-leaddate','as-remarks','as-activity-id'].forEach(id=>sv(id,''));
     const g=document.getElementById('as-gps'); if(g) delete g.dataset.raw;
     document.getElementById('as-gps-status').textContent='';
+    document.getElementById('as-custphone-status').textContent='';
     document.getElementById('as-title').textContent = 'Log Site Visit';
     sv('as-visitdate', todayStr());
     resetSitePhoto();   // v4.67: photo is mandatory
@@ -4853,6 +4856,7 @@ function editActivity(id) {
     sv('as-gps', a.gps||'');
     const g=document.getElementById('as-gps'); if(g){ if(a.gpsRaw) g.dataset.raw=a.gpsRaw; else delete g.dataset.raw; }
     document.getElementById('as-gps-status').textContent='';
+    document.getElementById('as-custphone-status').textContent='';
     resetSitePhoto(); checkPhotoOnFile(a.id, 'as-photo-status');   // v4.67
     openModal('modal-activity-site');
     return;
@@ -5602,8 +5606,8 @@ function syncDocNumberField() {
 function closeWizard() { document.getElementById('wizard-entry').classList.remove('show'); resetSitePhoto(); }
 
 // ── SITE PHOTO — capture, client-side compression, AI verification via the mrf-photos worker ──
-// v4.67: a site photo is MANDATORY on every site visit (ISC wizard and the ST/BDO Site form), New or
-// Existing site alike. Editing a visit that already has a photo on file does not ask for another one.
+// v4.67: a site photo is MANDATORY when a site visit is first logged (ISC wizard and the ST/BDO Site
+// form), New or Existing site alike. v4.72: editing a visit never asks for one.
 // The photo is uploaded BEFORE the visit is saved, so a failed upload stops the save instead of
 // leaving a visit with no photo behind it.
 let _pendingPhoto = null;   // compressed JPEG dataURL awaiting upload with the next saved entry
@@ -5636,17 +5640,12 @@ function watchPickerOpened(statusId) {
     st.appendChild(hint);
   }, 2000);
 }
-// Edit mode: looks up whether this visit already has a photo. If the photos worker cannot be reached the
-// edit is not blocked (the visit was saved with a photo under v4.67 rules, or predates them).
-async function checkPhotoOnFile(refId, statusId) {
-  _photoOnFile = false;
-  try {
-    const r = await fetch(PHOTOS_WORKER_URL+'/photos?refId='+encodeURIComponent(refId));
-    const list = r.ok ? await r.json() : null;
-    _photoOnFile = Array.isArray(list) ? list.length>0 : true;
-  } catch(e) { _photoOnFile = true; }
+// v4.72: the photo is asked for once, when the site is first logged. An edit never asks again — not even
+// for a visit that has no photo on file (logged before v4.67) — though one can still be added.
+function checkPhotoOnFile(refId, statusId) {
+  _photoOnFile = true;
   const st = document.getElementById(statusId);
-  if (st && !_pendingPhoto) st.textContent = _photoOnFile ? '✅ Site photo already on file — add another only if needed' : '⚠️ No site photo on file for this visit — please take one';
+  if (st && !_pendingPhoto) st.textContent = '✅ No photo needed when editing — add one only if you want to';
 }
 function needSitePhoto() { return !_pendingPhoto && !_photoOnFile; }
 // Uploads the pending photo ahead of the save. Returns false (with a toast) if it could not be stored.
@@ -5906,7 +5905,7 @@ function showNewEntryModal() {
   _wizardStep = 0;
   _wizardProductCount = 1;
   // Clear all fields
-  ['entry-customer','entry-custphone','entry-sitename','entry-address','entry-gps','entry-buildtype','entry-sitestage','entry-area','entry-paintdate','entry-competitor','entry-leaddate','entry-sampledate','entry-conversiondate','entry-paintsystem','entry-sitevalue','entry-dealername','entry-dealercode','entry-contractor','entry-contractorphone','entry-painter','entry-painterphone','entry-remarks','entry-sapref','entry-doctype','entry-docvalue','entry-ptcode'].forEach(id=>sv(id,''));
+  ['entry-customer','entry-custphone','entry-sitename','entry-address','entry-gps','entry-buildtype','entry-sitestage','entry-area','entry-paintdate','entry-competitor','entry-leaddate','entry-sampledate','entry-conversiondate','entry-paintsystem','entry-dealername','entry-dealercode','entry-contractor','entry-contractorphone','entry-painter','entry-painterphone','entry-remarks','entry-sapref','entry-doctype','entry-docvalue','entry-ptcode'].forEach(id=>sv(id,''));
   // Reset sample rows to just 1
   const sr=document.getElementById('sample-rows');
   if(sr){sr.innerHTML=`<div class="sample-row" id="sr-0" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="text" class="form-input" id="smat-0" placeholder="Material name" style="flex:1"><button class="btn-remove-row" onclick="removeSampleRow(0)" style="flex-shrink:0">×</button></div>`;}
@@ -5917,6 +5916,8 @@ function showNewEntryModal() {
   sv('entry-custtype','');sv('entry-reftype','');sv('entry-status','Pending');
   sv('entry-sitestatus','');
   sv('entry-edit-id','');
+  document.getElementById('sample-section').style.display='none';   // v4.72: sampling is entered on edit only
+  { const ps=document.getElementById('entry-custphone-status'); if (ps) ps.textContent=''; }
   resetSitePhoto();
   resetInvoices('E'+Date.now());   // v4.67: the new entry's id, fixed now so invoices can be attached before it is saved
   document.getElementById('wizard-title').textContent='Log Site Visit';
@@ -5936,6 +5937,8 @@ function showEditModal(id) {
   if (!e) return;
   _wizardStep = 0;
   sv('entry-edit-id',id);
+  document.getElementById('sample-section').style.display='';
+  { const ps=document.getElementById('entry-custphone-status'); if (ps) ps.textContent=''; }
   resetSitePhoto(); checkPhotoOnFile(id, 'entry-photo-status');   // v4.67
   resetInvoices(id); loadEntryInvoices(id);
   sv('entry-customer',e.customer);sv('entry-custphone',e.custPhone||'');
@@ -5953,7 +5956,7 @@ function showEditModal(id) {
   // Populate order table
   const orders = e.orderDetails ? (typeof e.orderDetails==='string'?JSON.parse(e.orderDetails):e.orderDetails) : [];
   populateOrderTable(orders);
-  sv('entry-sitevalue',e.siteValue||'');sv('entry-dealercode',e.dealerCode||'');
+  sv('entry-dealercode',e.dealerCode||'');
   sv('entry-dealername',e.dealerName||'');sv('entry-contractor',e.contractor||'');sv('entry-contractorphone',e.contractorPhone||'');
   sv('entry-painter',e.painter||'');sv('entry-painterphone',e.painterPhone||'');sv('entry-status',e.status);
   sv('entry-remarks',e.remarks||'');sv('entry-sapref',e.sapRef||'');sv('entry-doctype',e.refDocType||'');sv('entry-docvalue',e.refDocValue||'');sv('entry-ptcode',e.ptCode||'');syncDocNumberField();
@@ -6289,14 +6292,81 @@ function validateWizardStep() {
       if (cat||grp||qty) { showToast('⚠️ Please select Category, Product Group and SKU for every product row'); return false; }
     }
     if (!complete) { showToast('⚠️ Please add at least one product (Category → Product Group → SKU)'); return false; }
+    if (gv('entry-edit-id') && !getSampleMaterials().length) { showToast('⚠️ Material Given for Sampling is required — enter at least one material'); return false; }   // v4.72
+  }
+  // v4.72: a site cannot be marked Converted without a dealer code and at least one complete Order Details line.
+  if (_wizardStep===4 && gv('entry-status')==='Confirmed') {
+    const err = conversionError();
+    if (err) { showToast('⚠️ Cannot mark Site Converted — '+err); return false; }
   }
   if (_wizardStep===3) {
     if (!gv('entry-dealercode')) { showToast('⚠️ Please select a dealer code'); return false; }
     if (!gv('entry-dealername').trim()) { showToast('⚠️ Dealer name is required'); return false; }
   }
-  // Step 4 (Site Outcome) has no checks: the converted-site document/invoice fields are no longer shown.
   return true;
 }
+// v4.72: what is missing for a conversion, or '' when it can go through. Needs the dealer code (Dealer step)
+// and Order Details (Products step) with a 6-digit Dealer Code, Material and Vol (L) on every line started.
+function conversionError() {
+  if (!gv('entry-dealercode').trim()) return 'Dealer Code is missing (Dealer step)';
+  const orders = getOrderDetails();
+  if (!orders.length) return 'fill Dealer, Material and Vol (L) in Order Details (Products step)';
+  for (let i=0;i<orders.length;i++) {
+    const o = orders[i], miss = [];
+    if (!o.dealer) miss.push('Dealer Code');
+    if (!o.material) miss.push('Material');
+    if (!(Number(o.vol)>0)) miss.push('Vol (L)');
+    if (miss.length) return `Order Details line ${i+1} is missing ${miss.join(', ')} (Products step)`;
+    if (!/^\d{6}$/.test(o.dealer)) return `Order Details line ${i+1}: Dealer Code must be the 6-digit dealer code (Products step)`;
+  }
+  return '';
+}
+
+// ── EXISTING SITE LOOKUP (v4.72) ── With Site Status = Existing Site, typing the customer's 10-digit phone
+// fetches the latest earlier visit for that number from the backend and fills the customer, site and dealer
+// details. GPS, photo, products, samples, orders and the outcome belong to this visit and are left alone.
+const last10 = p => String(p||'').replace(/\D/g,'').slice(-10);
+let _siteLookupSeq = 0;
+async function lookupExistingSite(form) {
+  const isc = form==='entry', p = isc ? 'entry-' : 'as-';
+  const st = document.getElementById(p+'custphone-status');
+  const say = (t,c) => { if (st) { st.textContent = t; st.style.color = c||'var(--gray)'; } };
+  const phone = last10(gv(p+'custphone'));
+  if (gv(isc?'entry-edit-id':'as-activity-id') || gv(p+'sitestatus')!=='Existing Site' || phone.length!==10) return say('');
+  const seq = ++_siteLookupSeq;
+  say('⏳ Looking up this number...');
+  let rows = [];
+  try {
+    const [entries, visits] = await Promise.all([DATA_getEntries().catch(()=>[]), isc ? [] : DATA_getMyVisits().catch(()=>[])]);
+    rows = [...visits.filter(a=>a.activityType==='Site').map(a=>({...a, customer:a.custName, siteStatus:a.partySubType, createdAt:a.createdAt||a.visitDate, mine:true})),
+            ...entries.map(e=>({...e, mine:String(e.iscId)===String(currentUser.id)}))]
+      .filter(r=>last10(r.custPhone)===phone);
+  } catch(e) { rows = []; }
+  if (seq!==_siteLookupSeq) return;   // a newer lookup has started
+  if (!rows.length) return say('No earlier site found for this number — please fill the details', '#b45309');
+  // the person's own latest visit first, otherwise the latest by anyone
+  rows.sort((a,b)=>(b.mine-a.mine) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const r = rows[0], set = (id,v) => { if (v!==undefined && v!==null && String(v)!=='') sv(id, v); };
+  set(p+(isc?'customer':'custname'), r.customer); set(p+'custtype', r.custType);
+  set(p+'sitename', r.siteName); set(p+'address', r.address);
+  set(p+'buildtype', r.buildType); set(p+'sitestage', r.siteStage); set(p+'area', r.area);
+  set(p+'competitor', r.competitor); set(p+'leaddate', r.leadDate);
+  set(p+'dealercode', r.dealerCode); set(p+'dealername', r.dealerName);
+  if (isc) {
+    set('entry-reftype', r.refType); set('entry-paintdate', r.paintDate);
+    set('entry-contractor', r.contractor); set('entry-contractorphone', r.contractorPhone);
+    set('entry-painter', r.painter); set('entry-painterphone', r.painterPhone);
+  }
+  const when = r.createdAt ? ' on '+fmtDate(r.createdAt) : '';
+  say(`✅ Details filled from ${r.siteName||'the earlier visit'}${when} — check and change anything that is different`, '#059669');
+}
+(function wireSiteLookup(){
+  ['entry','as'].forEach(f=>{
+    const ph = document.getElementById(f+'-custphone'), ss = document.getElementById(f+'-sitestatus');
+    if (ph) ph.addEventListener('input', ()=>lookupExistingSite(f));
+    if (ss) ss.addEventListener('change', ()=>lookupExistingSite(f));
+  });
+})();
 
 // Renders the final "Review" step: a read-only summary of everything entered across all previous steps, grouped into the same sections (Customer/Site/Products/Samples/Order/Dealer/Status).
 function buildReview() {
@@ -6321,14 +6391,12 @@ function buildReview() {
       <div class="review-row"><div class="review-label">Stage</div><div class="review-value">${gv('entry-sitestage')}</div></div>
       ${gv('entry-area')?`<div class="review-row"><div class="review-label">Area</div><div class="review-value">${gv('entry-area')} sq.ft</div></div>`:''}
       ${gv('entry-leaddate')?`<div class="review-row"><div class="review-label">Lead Date</div><div class="review-value">${gv('entry-leaddate')}</div></div>`:''}
-      ${gv('entry-sampledate')?`<div class="review-row"><div class="review-label">Sample Date</div><div class="review-value">${gv('entry-sampledate')}</div></div>`:''}
       ${gv('entry-conversiondate')?`<div class="review-row"><div class="review-label">Conversion Date</div><div class="review-value">${gv('entry-conversiondate')}</div></div>`:''}
     </div>
     <div class="review-section"><div class="review-section-title">🎨 Products</div>
       ${products.length?products.map(p=>`<div class="review-row"><div class="review-label">${p.name}</div><div class="review-value">${p.qty?p.qty+' Ltrs':''}</div></div>`).join(''):'<div class="review-row"><div class="review-label">No products added</div></div>'}
-      ${gv('entry-sitevalue')?`<div class="review-row"><div class="review-label">Est. Site Value</div><div class="review-value">₹${Number(gv('entry-sitevalue')).toLocaleString('en-IN')}</div></div>`:''}
     </div>
-    ${getSampleMaterials().length?`<div class="review-section"><div class="review-section-title">🧪 Sample Materials</div>${getSampleMaterials().map(m=>`<div class="review-row"><div class="review-label">${m}</div></div>`).join('')}</div>`:''}
+    ${getSampleMaterials().length||gv('entry-sampledate')?`<div class="review-section"><div class="review-section-title">🧪 Sample Materials</div>${gv('entry-sampledate')?`<div class="review-row"><div class="review-label">Sample Date</div><div class="review-value">${gv('entry-sampledate')}</div></div>`:''}${getSampleMaterials().map(m=>`<div class="review-row"><div class="review-label">${m}</div></div>`).join('')}</div>`:''}
     ${getOrderDetails().length?`<div class="review-section"><div class="review-section-title">📦 Order Details</div>${getOrderDetails().map((o,i)=>`<div class="review-row"><div class="review-label">${i+1}. ${o.dealer||'—'} · ${o.material||'—'}</div><div class="review-value">${o.vol?o.vol+'L':''}${o.val?' · ₹'+Number(o.val).toLocaleString('en-IN'):''}</div></div>`).join('')}</div>`:''}
     <div class="review-section"><div class="review-section-title">🏪 Dealer</div>
       <div class="review-row"><div class="review-label">Dealer Code</div><div class="review-value">${gv('entry-dealercode')}</div></div>
@@ -6375,7 +6443,7 @@ async function saveEntry() {
       products:JSON.stringify(products),
       sampleMaterials:JSON.stringify(getSampleMaterials()),
       orderDetails:JSON.stringify(getOrderDetails()),
-      siteValue:gv('entry-sitevalue'),
+      // v4.72: Estimated Site Value is no longer asked for — an older entry keeps the figure it was saved with
       dealerCode:gv('entry-dealercode'), dealerName:gv('entry-dealername').trim(),
       contractor:gv('entry-contractor').trim(), contractorPhone:gv('entry-contractorphone').trim(), painter:gv('entry-painter').trim(), painterPhone:gv('entry-painterphone').trim(),
       status:gv('entry-status'), remarks:gv('entry-remarks').trim(),
