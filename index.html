@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.74</div>
+        <div class="auth-tagline">FIELD ONE · v4.75</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -3528,7 +3528,7 @@ function buildNav() {
   } else if (currentUser.role==='asm') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
   } else if (currentUser.role==='bdo') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('bdosites',this)"><span class="nav-icon">📋</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('bdosites',this)"><span class="nav-icon">📋</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button>${reportsGrantRegion()?`<button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button>`:''}<button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.75: Reports only for people named in REPORTS_GRANTS
   } else if (currentUser.role==='rsm') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('rsmsites',this)"><span class="nav-icon">📋</span><span>My Region</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button>${currentUser.empRole==='NSH'?`<button class="nav-item" onclick="switchTab('orgdash',this)"><span class="nav-icon">🏛️</span><span>Org View</span></button>`:''}<button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.viewOnly) {
@@ -3813,6 +3813,25 @@ function asmTagger(field, rsms) {
 //           their region whose ASM seat is empty
 //   Heads → same, widened to their whole zone, plus every RSM in it
 //   Admin → everyone
+// ── v4.75: REPORTS FOR NAMED PEOPLE ──
+// The Reports tab normally follows the role (Admin / RSM / ASM / view-only). This table grants it to
+// individual field users as well, each limited to ONE region: employee number -> region. Their other
+// screens are unchanged.
+const REPORTS_GRANTS = {
+  '90001105': 'South-2',   // Sajid V B (BDO, Kochi)
+};
+// The region the signed-in user's grant covers, or '' when they have none. Only ISC / ST / BDO logins
+// are looked up, so a grant can never narrow what a manager or Admin already sees.
+function reportsGrantRegion() {
+  const u = currentUser;
+  if (!u || !['isc','bdo'].includes(u.role)) return '';
+  for (const k of [u.empNo, u.username, String(u.id||'').replace(/^[a-z_]+/i,'')]) {
+    const g = REPORTS_GRANTS[String(k||'').trim()];
+    if (g) return g;
+  }
+  return '';
+}
+
 async function loadActivityPeople() {
   const [iscs, sts, bdos, asms, rsms] = await Promise.all([
     DATA_getISCs(), DATA_getST(), DATA_getBDO(), DATA_getASMs(), DATA_getRSMs()
@@ -3844,6 +3863,19 @@ async function loadActivityPeople() {
       ...field.filter(sc.has),
       ...myAsms.map(tagASM),
       ...myRsms.map(r=>({...r, _role:actHeadLabel(r)}))
+    ];
+  }
+
+  // v4.75: a named Reports grant — everyone in that one region: the field team, the ASMs whose team
+  // sits there, and the region's own RSM. Field logins without a grant get nobody, never everyone.
+  if (['isc','bdo'].includes(currentUser.role)) {
+    const k = regionKey(reportsGrantRegion());
+    if (!k) return [];
+    const inRegion = p => regionKey(p && p.region)===k;
+    return [
+      ...field.filter(inRegion),
+      ...asms.map(tagASM).filter(inRegion),
+      ...rsms.filter(r=>!headZoneOf(r) && inRegion(r)).map(r=>({...r, _role:actHeadLabel(r)}))
     ];
   }
 
@@ -4057,7 +4089,9 @@ function renderReportsTab() {
   if (f && !f.value) { const d=new Date(); d.setDate(d.getDate()-6); f.value=localDateStr(d); }
   if (t && !t.value) t.value = todayStr();
   const s=document.getElementById('rep-subtitle');
-  if (s) s.textContent = currentUser.role==='asm' ? 'Reports for your team, for any date range'
+  const grant = reportsGrantRegion();
+  if (s) s.textContent = grant ? `Reports for ${grant}, for any date range`
+    : currentUser.role==='asm' ? 'Reports for your team, for any date range'
     : currentUser.role==='rsm' ? 'Reports for your region, for any date range' : 'Organisation-wide reports for any date range';
 }
 
