@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.75</div>
+        <div class="auth-tagline">FIELD ONE · v4.76</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -2547,6 +2547,9 @@ setTimeout(checkForUpdate, 20000);
 function scopeParam() {
   try {
     if (!currentUser || !currentUser.id || currentUser.role === 'admin' || currentUser.viewOnly) return '';
+    // v4.76: a region grant reaches past the ISCs mapped to that person, and the worker's own scoping
+    // only knows the mapping — so these few logins read unscoped and are filtered on this side.
+    if (reportsGrantRegion()) return '';
     let role = currentUser.role;
     if (role === 'bdo') role = currentUser.isST ? 'st' : 'bdo';
     return `&as=${encodeURIComponent(role + ':' + currentUser.id)}`;
@@ -3042,8 +3045,14 @@ async function scopedISCIdSet() {
     const asms = await DATA_getASMs();
     mine = iscs.filter((await rsmFieldScope(asms)).has);   // v4.69: incl. ISCs with no ASM, by region
   }
-  else mine = currentUser.isST ? iscs.filter(i=>String(i.stId||'')===me)
-                               : iscs.filter(i=>String(i.bdoId||'')===me);
+  else {
+    mine = currentUser.isST ? iscs.filter(i=>String(i.stId||'')===me)
+                            : iscs.filter(i=>String(i.bdoId||'')===me);
+    // v4.76: a region grant (REPORTS_GRANTS) also covers every ISC of that region on the person's own
+    // screens — My ISCs, Attendance, Dashboard, exports — while each ISC stays mapped to their own BDO.
+    const k = regionKey(reportsGrantRegion());
+    if (k) { const have = new Set(mine.map(i=>String(i.id))); mine = mine.concat(iscs.filter(i=>regionKey(i.region)===k && !have.has(String(i.id)))); }
+  }
   return new Set(mine.map(i=>String(i.id)));
 }
 
@@ -3813,10 +3822,11 @@ function asmTagger(field, rsms) {
 //           their region whose ASM seat is empty
 //   Heads → same, widened to their whole zone, plus every RSM in it
 //   Admin → everyone
-// ── v4.75: REPORTS FOR NAMED PEOPLE ──
+// ── v4.75: REGION GRANTS FOR NAMED PEOPLE ──
 // The Reports tab normally follows the role (Admin / RSM / ASM / view-only). This table grants it to
-// individual field users as well, each limited to ONE region: employee number -> region. Their other
-// screens are unchanged.
+// individual field users as well, each limited to ONE region: employee number -> region.
+// v4.76: the same grant widens their ISC scope (scopedISCIdSet) to every ISC of that region, without
+// touching who each ISC is mapped to.
 const REPORTS_GRANTS = {
   '90001105': 'South-2',   // Sajid V B (BDO, Kochi)
 };
@@ -4589,7 +4599,7 @@ async function renderBDOSites(filter) {
     document.getElementById('bstat-pending').textContent = bc.Pending;
     document.getElementById('bstat-confirmed').textContent = bc.Confirmed;
     document.getElementById('bstat-notconverted').textContent = bc.NotConverted;
-    document.getElementById('bdosites-subtitle').textContent = `${currentUser.name} · ${currentUser.empRole||(currentUser.isST?'ST':'BDO')} · ${myIds?myIds.size:0} ISC${myIds&&myIds.size!==1?'s':''} mapped 🟢`;
+    document.getElementById('bdosites-subtitle').textContent = `${currentUser.name} · ${currentUser.empRole||(currentUser.isST?'ST':'BDO')} · ${myIds?myIds.size:0} ISC${myIds&&myIds.size!==1?'s':''} ${reportsGrantRegion()?'in '+reportsGrantRegion():'mapped'} 🟢`;
     if (myIds && !myIds.size) {
       document.getElementById('bdo-entries-list').innerHTML = emptyState('👥','No ISCs mapped to you yet','Ask your ASM to assign your ISCs in the system');
       return;
