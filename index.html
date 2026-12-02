@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.79</div>
+        <div class="auth-tagline">FIELD ONE · v4.80</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -1404,10 +1404,10 @@
         <!-- v4.79: Expected Paint Date is no longer asked for — kept hidden so editing an older entry keeps its value -->
         <input type="hidden" id="entry-paintdate">
         <div class="form-group"><label class="form-label">Competitor Brand Currently Used</label><input type="text" class="form-input" id="entry-competitor" placeholder="e.g. Asian Paints, Nerolac"></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div class="form-group" style="margin:0"><label class="form-label">Lead Date *</label><input type="date" class="form-input" id="entry-leaddate"></div>
-          <div class="form-group" style="margin:0"><label class="form-label">Conversion Date</label><input type="date" class="form-input" id="entry-conversiondate"></div>
-        </div>
+        <div class="form-group" style="margin:0"><label class="form-label">Lead Date *</label><input type="date" class="form-input" id="entry-leaddate"></div>
+        <!-- v4.80: Conversion Date is no longer asked for — kept hidden so an older entry keeps its date; saveEntry
+             stamps today's date the first time a site is saved as Converted, so the conversion reports keep working -->
+        <input type="hidden" id="entry-conversiondate">
       </div>
 
       <!-- STEP 3: PRODUCTS -->
@@ -6544,7 +6544,8 @@ async function saveEntry() {
       buildType:gv('entry-buildtype'), siteStage:gv('entry-sitestage'),
       area:gv('entry-area'), paintDate:gv('entry-paintdate'),
       competitor:gv('entry-competitor').trim(),
-      leadDate:gv('entry-leaddate'), sampleDate:gv('entry-sampledate'), conversionDate:gv('entry-conversiondate'),
+      leadDate:gv('entry-leaddate'), sampleDate:gv('entry-sampledate'),
+      conversionDate:gv('entry-conversiondate') || (gv('entry-status')==='Confirmed' ? todayStr() : ''),   // v4.80: set automatically on conversion
       paintSystem:gv('entry-paintsystem'),
       products:JSON.stringify(products),
       sampleMaterials:JSON.stringify(getSampleMaterials()),
