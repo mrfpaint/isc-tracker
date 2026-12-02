@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.78</div>
+        <div class="auth-tagline">FIELD ONE · v4.79</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -1341,10 +1341,7 @@
             <option>ASM Referral</option>
             <option>ST Referral</option>
             <option>BDO Referral</option>
-            <option>Digital / Social Media Lead</option>
-            <option>Contractor Referral</option>
-            <option>Painter Referral</option>
-            <option>Other</option>
+            <option>Contractor / Painter Referral</option>
           </select>
         </div>
       </div>
@@ -1362,7 +1359,8 @@
           </div>
           <div id="gps-status" style="font-size:11px;color:var(--gray);margin-top:4px"></div>
         </div>
-        <div class="form-group">
+        <!-- v4.79: asked for on a New Site only — hidden when Site Status is Existing Site (see syncSitePhotoGroups) -->
+        <div class="form-group" id="entry-photo-group">
           <label class="form-label">Site Photo * <span style="color:var(--gray);font-size:11px">(AI-verified)</span></label>
           <!-- v4.67: Camera + Gallery as native <label>s (see watchPickerOpened) — on some phones the camera never opens -->
           <input type="file" id="entry-photo" accept="image/*" capture="environment" class="file-offscreen" onchange="photoPicked(this,'entry-photo-status','entry-photo-btn')">
@@ -1399,14 +1397,12 @@
               <option>Primer Stage</option>
               <option>Finishing / Painting</option>
               <option>Repainting</option>
-              <option>Completed</option>
             </select>
           </div>
         </div>
-        <div class="form-row">
-          <div class="form-group"><label class="form-label">Approx. Area (sq.ft)</label><input type="number" class="form-input" id="entry-area" placeholder="e.g. 2500"></div>
-          <div class="form-group"><label class="form-label">Expected Paint Date</label><input type="month" class="form-input" id="entry-paintdate"></div>
-        </div>
+        <div class="form-group"><label class="form-label">Floor Area (sq.ft)</label><input type="number" class="form-input" id="entry-area" placeholder="e.g. 2500"></div>
+        <!-- v4.79: Expected Paint Date is no longer asked for — kept hidden so editing an older entry keeps its value -->
+        <input type="hidden" id="entry-paintdate">
         <div class="form-group"><label class="form-label">Competitor Brand Currently Used</label><input type="text" class="form-input" id="entry-competitor" placeholder="e.g. Asian Paints, Nerolac"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="form-group" style="margin:0"><label class="form-label">Lead Date *</label><input type="date" class="form-input" id="entry-leaddate"></div>
@@ -1421,6 +1417,13 @@
         <button class="btn-add-row" onclick="addProductRow()">+ Add Another Product</button>
         <!-- v4.72: Sample Date moved here from the Site step; Estimated Site Value is no longer asked for -->
         <div class="form-group" style="margin-top:16px"><label class="form-label">Sample Date</label><input type="date" class="form-input" id="entry-sampledate"></div>
+        <!-- v4.79: Lead Type (optional) -->
+        <div class="form-group"><label class="form-label">Lead Type</label><select class="form-select" id="entry-leadtype">
+          <option value="">— Select —</option>
+          <option>Hot &lt; 30 Days</option>
+          <option>Warm &lt; 90 Days</option>
+          <option>Cold &lt; 180 Days</option>
+        </select></div>
 
         <!-- SAMPLING MATERIALS — v4.72: shown (and mandatory) only when editing an entry, not on a new one -->
         <div id="sample-section" style="display:none">
@@ -1470,10 +1473,13 @@
           <div style="font-size:11px;color:var(--gray);margin-top:4px">Enter the 6-digit numeric dealer code assigned to you</div>
         </div>
         <div class="form-group"><label class="form-label">Dealer Name *</label><input type="text" class="form-input" id="entry-dealername" placeholder="Dealer / distributor name"></div>
-        <div class="form-group"><label class="form-label">Contractor Name</label><input type="text" class="form-input" id="entry-contractor" placeholder="Contractor / applicator name"></div>
-        <div class="form-group"><label class="form-label">Contractor Phone</label><input type="tel" class="form-input" id="entry-contractorphone" placeholder="10-digit mobile number"></div>
-        <div class="form-group"><label class="form-label">Painter Name</label><input type="text" class="form-input" id="entry-painter" placeholder="Painter name on site"></div>
-        <div class="form-group"><label class="form-label">Painter Phone</label><input type="tel" class="form-input" id="entry-painterphone" placeholder="10-digit mobile number"></div>
+        <!-- v4.79: Contractor and Painter are one field each now, saved in the contractor columns. The painter
+             fields stay hidden so editing an older entry keeps the painter it was saved with. -->
+        <div class="form-group"><label class="form-label">Contractor / Painter Name</label><input type="text" class="form-input" id="entry-contractor" placeholder="Contractor / painter name"></div>
+        <div class="form-group"><label class="form-label">Contractor / Painter Phone</label><input type="tel" class="form-input" id="entry-contractorphone" placeholder="10-digit mobile number"></div>
+        <input type="hidden" id="entry-painter"><input type="hidden" id="entry-painterphone">
+        <!-- v4.79: PT Code can be entered here at any time (optional); the Order step still asks for it on a converted site. Both boxes hold the same value. -->
+        <div class="form-group"><label class="form-label">PT Code</label><input type="text" class="form-input" id="entry-ptcode-dealer" placeholder="Enter PT Code (optional)" oninput="sv('entry-ptcode',this.value)"></div>
       </div>
 
       <!-- STEP 5: ORDER STATUS -->
@@ -1489,7 +1495,7 @@
         </div>
         <!-- v4.67: the conversion value is the total of the Order Details rows (Val worked out from DPL) -->
         <div class="form-group" id="entry-convvalue-group" style="display:none"><label class="form-label">Conversion Value (₹)</label><div id="entry-convvalue" style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:10px;padding:10px 12px"></div></div>
-        <div class="form-group" id="entry-ptcode-group" style="display:none"><label class="form-label">PT Code</label><input type="text" class="form-input" id="entry-ptcode" placeholder="Enter PT Code"></div>
+        <div class="form-group" id="entry-ptcode-group" style="display:none"><label class="form-label">PT Code</label><input type="text" class="form-input" id="entry-ptcode" placeholder="Enter PT Code" oninput="sv('entry-ptcode-dealer',this.value)"></div>
         <div class="form-group"><label class="form-label">Remarks / Notes</label><textarea class="form-input" id="entry-remarks" rows="3" placeholder="Any additional notes about this site visit..."></textarea></div>
         <!-- Site Converted details (document type/number, invoices, value) are no longer asked for. The block stays
              in the page, always hidden, so editing an older entry keeps the values it was saved with. -->
@@ -2023,7 +2029,7 @@
       </div>
       <div id="as-gps-status" style="font-size:11px;color:var(--gray);margin-top:4px"></div>
     </div>
-    <div class="form-group">
+    <div class="form-group" id="as-photo-group">
       <label class="form-label">Site Photo * <span style="color:var(--gray);font-size:11px">(AI-verified)</span></label>
       <input type="file" id="as-photo" accept="image/*" capture="environment" class="file-offscreen" onchange="photoPicked(this,'as-photo-status','as-photo-btn')">
       <input type="file" id="as-photo-gallery" accept="image/*" class="file-offscreen" onchange="photoPicked(this,'as-photo-status','as-photo-btn')">
@@ -2045,8 +2051,11 @@
       <option>Foundation</option><option>Structure / RCC</option><option>Plastering</option>
       <option>Putty / Primer</option><option>Painting In Progress</option><option>Repainting</option><option>Completed</option>
     </select></div>
-    <div class="form-group"><label class="form-label">Area (sq ft)</label><input type="number" class="form-input" id="as-area" placeholder="e.g. 2500"></div>
+    <div class="form-group"><label class="form-label">Floor Area (sq.ft)</label><input type="number" class="form-input" id="as-area" placeholder="e.g. 2500"></div>
     <div class="form-group"><label class="form-label">Products Discussed</label><textarea class="form-input" id="as-products" rows="2" placeholder="e.g. Vapocure 2K Epoxy — 50 L, Damp Proof — 20 L"></textarea></div>
+    <div class="form-group"><label class="form-label">Lead Type</label><select class="form-select" id="as-leadtype">
+      <option value="">— Select —</option><option>Hot &lt; 30 Days</option><option>Warm &lt; 90 Days</option><option>Cold &lt; 180 Days</option>
+    </select></div>
     <div class="form-group"><label class="form-label">Approx. Site Value (₹)</label><input type="number" class="form-input" id="as-sitevalue" placeholder="e.g. 100000"></div>
     <div class="form-group"><label class="form-label">Dealer Code</label><input type="text" class="form-input" id="as-dealercode" placeholder="6-digit dealer code" maxlength="6" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6)"></div>
     <div class="form-group"><label class="form-label">Dealer Name</label><input type="text" class="form-input" id="as-dealername" placeholder="Dealer shop name"></div>
@@ -3112,7 +3121,7 @@ const ENTRIES_HEADERS = ['id','iscId','iscName','asmId','asmName','stName','bdoN
   'buildType','siteStage','area','paintDate','competitor','leadDate','sampleDate','conversionDate',
   'paintSystem','products','sampleMaterials','orderDetails',
   'siteValue','dealerCode','dealerName','contractor','contractorPhone','painter','painterPhone','status','remarks','sapRef',
-  'createdAt','updatedAt','siteStatus','refDocType','refDocValue','invoiceValue','invoiceCount','ptCode','convValue'];   // v4.67: invoice-backed conversion value; convValue = Order Details total
+  'createdAt','updatedAt','siteStatus','refDocType','refDocValue','invoiceValue','invoiceCount','ptCode','convValue','leadType'];   // v4.67: invoice-backed conversion value; convValue = Order Details total
 
 // Overwrites row 1 of a sheet with the given header list — used to fix a sheet whose columns have drifted from what the app expects.
 async function repairSheetHeaders(sheetName, headers) {
@@ -4819,13 +4828,15 @@ async function openActivityForm(type) {
   if (type === 'Site') {
     ['as-sitestatus','as-custname','as-custphone','as-custtype','as-sitename','as-address','as-gps',
      'as-buildtype','as-sitestage','as-area','as-products','as-sitevalue','as-dealercode','as-dealername',
-     'as-competitor','as-leaddate','as-remarks','as-activity-id'].forEach(id=>sv(id,''));
+     'as-competitor','as-leaddate','as-leadtype','as-remarks','as-activity-id'].forEach(id=>sv(id,''));
+    _asHadLeadType = false;
     const g=document.getElementById('as-gps'); if(g) delete g.dataset.raw;
     document.getElementById('as-gps-status').textContent='';
     document.getElementById('as-custphone-status').textContent='';
     document.getElementById('as-title').textContent = 'Log Site Visit';
     sv('as-visitdate', todayStr());
-    resetSitePhoto();   // v4.67: photo is mandatory
+    resetSitePhoto();   // v4.67: photo is mandatory (v4.79: on a New Site only)
+    syncSitePhotoGroups();
     openModal('modal-activity-site');
     return;
   }
@@ -4899,12 +4910,14 @@ function editActivity(id) {
     sv('as-products', a.products||''); sv('as-sitevalue', a.siteValue||'');
     sv('as-dealercode', a.dealerCode||''); sv('as-dealername', a.dealerName||'');
     sv('as-competitor', a.competitor||''); sv('as-leaddate', a.leadDate||'');
+    sv('as-leadtype', a.leadType||''); _asHadLeadType = !!a.leadType;
     sv('as-visitdate', a.visitDate||todayStr()); sv('as-remarks', a.remarks||'');
     sv('as-gps', a.gps||'');
     const g=document.getElementById('as-gps'); if(g){ if(a.gpsRaw) g.dataset.raw=a.gpsRaw; else delete g.dataset.raw; }
     document.getElementById('as-gps-status').textContent='';
     document.getElementById('as-custphone-status').textContent='';
     resetSitePhoto(); checkPhotoOnFile(a.id, 'as-photo-status');   // v4.67
+    syncSitePhotoGroups();
     openModal('modal-activity-site');
     return;
   }
@@ -5061,6 +5074,7 @@ async function saveActivityParty() {
   finally { setLoading(false); }
 }
 
+let _asHadLeadType = false;   // v4.79: the visit being edited already had a Lead Type (so clearing it is saved too)
 async function saveActivitySite() {
   const siteName = gv('as-sitename').trim(), address = gv('as-address').trim();
   const custName = gv('as-custname').trim(), visitDate = gv('as-visitdate');
@@ -5069,17 +5083,20 @@ async function saveActivitySite() {
   if (!siteName) return showToast('⚠️ Site / project name is required');
   if (!address) return showToast('⚠️ Site address is required');
   if (!visitDate) return showToast('⚠️ Visit date is required');
-  if (needSitePhoto()) return showToast('⚠️ Please take a site photo — it is required for every site visit');   // v4.67
+  if (needSitePhoto(gv('as-sitestatus'))) return showToast('⚠️ Please take a site photo — it is required for a new site');   // v4.67, v4.79: New Site only
   const photoClaim = {siteName, buildType:gv('as-buildtype'), siteStage:gv('as-sitestage'), address};
 
   // Edit mode — patch the original row instead of appending.
   const editId = gv('as-activity-id');
+  const leadType = gv('as-leadtype');   // v4.79
   if (editId) {
     setLoading(true,'Updating activity...');
     try {
       if (!(await uploadPhotoBeforeSave(editId, photoClaim))) return;
       setLoading(true,'Updating activity...');
+      if (leadType) await ensureSheetColumn(activitySheetFor(currentUser), 'leadType');
       await DATA_updateActivity(activitySheetFor(currentUser), editId, {
+        ...(leadType || _asHadLeadType ? {leadType} : {}),
         visitDate,
         gps: gv('as-gps'), gpsRaw: document.getElementById('as-gps')?.dataset.raw || '',
         remarks: gv('as-remarks').trim(),
@@ -5104,9 +5121,10 @@ async function saveActivitySite() {
     const base = baseActivityRow('Site');   // its id is what the photo is filed under
     if (!(await uploadPhotoBeforeSave(base.id, photoClaim))) return;
     setLoading(true,'Saving activity...');
+    if (leadType) await ensureSheetColumn(activitySheetFor(currentUser), 'leadType');
     await DATA_addActivity(activitySheetFor(currentUser), {
       ...base,
-      visitDate,
+      visitDate, leadType,
       gps: gv('as-gps'), gpsRaw: document.getElementById('as-gps')?.dataset.raw || '',
       remarks: gv('as-remarks').trim(),
       partySubType: gv('as-sitestatus'),
@@ -5694,7 +5712,36 @@ function checkPhotoOnFile(refId, statusId) {
   const st = document.getElementById(statusId);
   if (st && !_pendingPhoto) st.textContent = '✅ No photo needed when editing — add one only if you want to';
 }
-function needSitePhoto() { return !_pendingPhoto && !_photoOnFile; }
+// v4.79: only a New Site needs a photo — an Existing Site is never asked for one.
+function needSitePhoto(siteStatus) { return siteStatus!=='Existing Site' && !_pendingPhoto && !_photoOnFile; }
+// v4.79: hides the Site Photo block on both forms while Site Status is Existing Site.
+function syncSitePhotoGroups() {
+  ['entry','as'].forEach(f=>{
+    const g = document.getElementById(f+'-photo-group');
+    if (g) g.style.display = gv(f+'-sitestatus')==='Existing Site' ? 'none' : '';
+  });
+}
+// v4.79: sets a dropdown, keeping a value saved before the option was withdrawn (e.g. Site Stage "Completed",
+// Referral "Other") as a temporary choice so an older entry can still be edited without losing it.
+const LEGACY_REFTYPE = {'Contractor Referral':'Contractor / Painter Referral', 'Painter Referral':'Contractor / Painter Referral'};
+function svLegacy(id, val) {
+  const el = document.getElementById(id); if (!el) return;
+  el.querySelectorAll('option[data-legacy]').forEach(o=>o.remove());
+  val = String(val||'');
+  if (val && ![...el.options].some(o=>o.value===val)) {
+    const o = document.createElement('option'); o.textContent = val; o.dataset.legacy = '1'; el.appendChild(o);
+  }
+  el.value = val;
+}
+// v4.79: adds a column to a visits sheet/table if it is not there yet (used for leadType on the ST/BDO Site form).
+async function ensureSheetColumn(sheet, col) {
+  if (!isConfigured()) return;
+  try {
+    const r = await fetch(`${WORKER_URL}/sheets/read?sheet=${encodeURIComponent(sheet+'!1:1')}`);
+    const headers = (await r.json()).values?.[0] || [];
+    if (headers.length && !headers.includes(col)) await repairSheetHeaders(sheet, [...headers, col]);
+  } catch(e) { console.warn('ensureSheetColumn failed:', e.message); }
+}
 // Uploads the pending photo ahead of the save. Returns false (with a toast) if it could not be stored.
 async function uploadPhotoBeforeSave(refId, claim) {
   if (!_pendingPhoto) return true;
@@ -5952,7 +5999,8 @@ function showNewEntryModal() {
   _wizardStep = 0;
   _wizardProductCount = 1;
   // Clear all fields
-  ['entry-customer','entry-custphone','entry-sitename','entry-address','entry-gps','entry-buildtype','entry-sitestage','entry-area','entry-paintdate','entry-competitor','entry-leaddate','entry-sampledate','entry-conversiondate','entry-paintsystem','entry-dealername','entry-dealercode','entry-contractor','entry-contractorphone','entry-painter','entry-painterphone','entry-remarks','entry-sapref','entry-doctype','entry-docvalue','entry-ptcode'].forEach(id=>sv(id,''));
+  ['entry-customer','entry-custphone','entry-sitename','entry-address','entry-gps','entry-buildtype','entry-sitestage','entry-area','entry-paintdate','entry-competitor','entry-leaddate','entry-sampledate','entry-conversiondate','entry-paintsystem','entry-dealername','entry-dealercode','entry-contractor','entry-contractorphone','entry-painter','entry-painterphone','entry-remarks','entry-sapref','entry-doctype','entry-docvalue','entry-ptcode','entry-ptcode-dealer','entry-leadtype'].forEach(id=>sv(id,''));
+  svLegacy('entry-sitestage','');
   // Reset sample rows to just 1
   const sr=document.getElementById('sample-rows');
   if(sr){sr.innerHTML=`<div class="sample-row" id="sr-0" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="text" class="form-input" id="smat-0" placeholder="Material name" style="flex:1"><button class="btn-remove-row" onclick="removeSampleRow(0)" style="flex-shrink:0">×</button></div>`;}
@@ -5960,8 +6008,8 @@ function showNewEntryModal() {
   clearOrderTable();
   const gpsStatus=document.getElementById('gps-status'); if(gpsStatus) gpsStatus.textContent='';
   const gpsBtn=document.getElementById('gps-btn'); if(gpsBtn){gpsBtn.textContent='📍';gpsBtn.style.background='var(--dark)';}
-  sv('entry-custtype','');sv('entry-reftype','');sv('entry-status','Pending');
-  sv('entry-sitestatus','');
+  sv('entry-custtype','');svLegacy('entry-reftype','');sv('entry-status','Pending');
+  sv('entry-sitestatus','');syncSitePhotoGroups();
   sv('entry-edit-id','');
   document.getElementById('sample-section').style.display='none';   // v4.72: sampling is entered on edit only
   { const ps=document.getElementById('entry-custphone-status'); if (ps) ps.textContent=''; }
@@ -5989,10 +6037,11 @@ function showEditModal(id) {
   resetSitePhoto(); checkPhotoOnFile(id, 'entry-photo-status');   // v4.67
   resetInvoices(id); loadEntryInvoices(id);
   sv('entry-customer',e.customer);sv('entry-custphone',e.custPhone||'');
-  sv('entry-sitestatus',e.siteStatus||'');
-  sv('entry-custtype',e.custType);sv('entry-reftype',e.refType);
+  sv('entry-sitestatus',e.siteStatus||'');syncSitePhotoGroups();
+  sv('entry-custtype',e.custType);svLegacy('entry-reftype',LEGACY_REFTYPE[e.refType]||e.refType);
   sv('entry-sitename',e.siteName||'');sv('entry-address',e.address);sv('entry-gps',e.gps||'');
-  sv('entry-buildtype',e.buildType||'');sv('entry-sitestage',e.siteStage||'');
+  sv('entry-buildtype',e.buildType||'');svLegacy('entry-sitestage',e.siteStage||'');
+  sv('entry-leadtype',e.leadType||'');
   sv('entry-area',e.area||'');sv('entry-paintdate',e.paintDate||'');
   sv('entry-competitor',e.competitor||'');
   sv('entry-leaddate',e.leadDate||'');sv('entry-sampledate',e.sampleDate||'');sv('entry-conversiondate',e.conversionDate||'');
@@ -6004,9 +6053,10 @@ function showEditModal(id) {
   const orders = e.orderDetails ? (typeof e.orderDetails==='string'?JSON.parse(e.orderDetails):e.orderDetails) : [];
   populateOrderTable(orders);
   sv('entry-dealercode',e.dealerCode||'');
-  sv('entry-dealername',e.dealerName||'');sv('entry-contractor',e.contractor||'');sv('entry-contractorphone',e.contractorPhone||'');
+  // v4.79: one Contractor / Painter field — an older entry with only a painter shows the painter there
+  sv('entry-dealername',e.dealerName||'');sv('entry-contractor',e.contractor||e.painter||'');sv('entry-contractorphone',e.contractor?(e.contractorPhone||''):(e.contractorPhone||e.painterPhone||''));
   sv('entry-painter',e.painter||'');sv('entry-painterphone',e.painterPhone||'');sv('entry-status',e.status);
-  sv('entry-remarks',e.remarks||'');sv('entry-sapref',e.sapRef||'');sv('entry-doctype',e.refDocType||'');sv('entry-docvalue',e.refDocValue||'');sv('entry-ptcode',e.ptCode||'');syncDocNumberField();
+  sv('entry-remarks',e.remarks||'');sv('entry-sapref',e.sapRef||'');sv('entry-doctype',e.refDocType||'');sv('entry-docvalue',e.refDocValue||'');sv('entry-ptcode',e.ptCode||'');sv('entry-ptcode-dealer',e.ptCode||'');syncDocNumberField();
   // Restore products
   const products = JSON.parse(e.products||'[]');
   document.getElementById('product-rows').innerHTML='';
@@ -6329,7 +6379,7 @@ function validateWizardStep() {
       document.getElementById('gps-status').innerHTML = '⚠️ No GPS captured — location will not be recorded.';
       // Don't return false — allow proceeding without GPS
     }
-    if (needSitePhoto()) { showToast('⚠️ Please take a site photo — it is required for every site visit'); return false; }   // v4.67
+    if (needSitePhoto(gv('entry-sitestatus'))) { showToast('⚠️ Please take a site photo — it is required for a new site'); return false; }   // v4.67, v4.79: New Site only
     if (!gv('entry-buildtype')) { showToast('⚠️ Please select building type'); return false; }
     if (!gv('entry-sitestage')) { showToast('⚠️ Please select site stage'); return false; }
     if (!gv('entry-leaddate')) { showToast('⚠️ Lead date is required'); return false; }
@@ -6343,7 +6393,8 @@ function validateWizardStep() {
       if (name) { complete++; continue; }                 // fully selected (or existing product on an old entry)
       if (cat||grp||qty) { showToast('⚠️ Please select Category, Product Group and SKU for every product row'); return false; }
     }
-    if (!complete) { showToast('⚠️ Please add at least one product (Category → Product Group → SKU)'); return false; }
+    // v4.79: Products Pitched is optional on a New Site
+    if (!complete && gv('entry-sitestatus')!=='New Site') { showToast('⚠️ Please add at least one product (Category → Product Group → SKU)'); return false; }
     if (gv('entry-edit-id') && !getSampleMaterials().length) { showToast('⚠️ Material Given for Sampling is required — enter at least one material'); return false; }   // v4.72
   }
   // v4.72: a site cannot be marked Converted without a dealer code and at least one complete Order Details line.
@@ -6401,13 +6452,16 @@ async function lookupExistingSite(form) {
   const r = rows[0], set = (id,v) => { if (v!==undefined && v!==null && String(v)!=='') sv(id, v); };
   set(p+(isc?'customer':'custname'), r.customer); set(p+'custtype', r.custType);
   set(p+'sitename', r.siteName); set(p+'address', r.address);
-  set(p+'buildtype', r.buildType); set(p+'sitestage', r.siteStage); set(p+'area', r.area);
+  set(p+'buildtype', r.buildType); set(p+'area', r.area);
+  // a stage that is no longer offered on this form is left for the person to pick again
+  if ([...(document.getElementById(p+'sitestage')?.options||[])].some(o=>o.value===r.siteStage)) set(p+'sitestage', r.siteStage);
   set(p+'competitor', r.competitor); set(p+'leaddate', r.leadDate);
   set(p+'dealercode', r.dealerCode); set(p+'dealername', r.dealerName);
   if (isc) {
-    set('entry-reftype', r.refType); set('entry-paintdate', r.paintDate);
-    set('entry-contractor', r.contractor); set('entry-contractorphone', r.contractorPhone);
-    set('entry-painter', r.painter); set('entry-painterphone', r.painterPhone);
+    const ref = LEGACY_REFTYPE[r.refType]||r.refType;   // v4.79: withdrawn referral types are not carried over
+    if ([...document.getElementById('entry-reftype').options].some(o=>o.value===ref)) set('entry-reftype', ref);
+    set('entry-contractor', r.contractor||r.painter);
+    set('entry-contractorphone', r.contractor ? r.contractorPhone : (r.contractorPhone||r.painterPhone));
   }
   const when = r.createdAt ? ' on '+fmtDate(r.createdAt) : '';
   say(`✅ Details filled from ${r.siteName||'the earlier visit'}${when} — check and change anything that is different`, '#059669');
@@ -6416,7 +6470,7 @@ async function lookupExistingSite(form) {
   ['entry','as'].forEach(f=>{
     const ph = document.getElementById(f+'-custphone'), ss = document.getElementById(f+'-sitestatus');
     if (ph) ph.addEventListener('input', ()=>lookupExistingSite(f));
-    if (ss) ss.addEventListener('change', ()=>lookupExistingSite(f));
+    if (ss) ss.addEventListener('change', ()=>{ syncSitePhotoGroups(); lookupExistingSite(f); });
   });
 })();
 
@@ -6441,7 +6495,8 @@ function buildReview() {
       ${gv('entry-gps')?`<div class="review-row"><div class="review-label">GPS</div><div class="review-value">📍 ${gv('entry-gps')}</div></div>`:''}
       <div class="review-row"><div class="review-label">Building</div><div class="review-value">${gv('entry-buildtype')}</div></div>
       <div class="review-row"><div class="review-label">Stage</div><div class="review-value">${gv('entry-sitestage')}</div></div>
-      ${gv('entry-area')?`<div class="review-row"><div class="review-label">Area</div><div class="review-value">${gv('entry-area')} sq.ft</div></div>`:''}
+      ${gv('entry-area')?`<div class="review-row"><div class="review-label">Floor Area</div><div class="review-value">${gv('entry-area')} sq.ft</div></div>`:''}
+      ${gv('entry-leadtype')?`<div class="review-row"><div class="review-label">Lead Type</div><div class="review-value">${escapeHtml(gv('entry-leadtype'))}</div></div>`:''}
       ${gv('entry-leaddate')?`<div class="review-row"><div class="review-label">Lead Date</div><div class="review-value">${gv('entry-leaddate')}</div></div>`:''}
       ${gv('entry-conversiondate')?`<div class="review-row"><div class="review-label">Conversion Date</div><div class="review-value">${gv('entry-conversiondate')}</div></div>`:''}
     </div>
@@ -6453,13 +6508,12 @@ function buildReview() {
     <div class="review-section"><div class="review-section-title">🏪 Dealer</div>
       <div class="review-row"><div class="review-label">Dealer Code</div><div class="review-value">${gv('entry-dealercode')}</div></div>
       <div class="review-row"><div class="review-label">Dealer Name</div><div class="review-value">${gv('entry-dealername')}</div></div>
-      ${gv('entry-contractor')?`<div class="review-row"><div class="review-label">Contractor</div><div class="review-value">${gv('entry-contractor')}${gv('entry-contractorphone')?' · '+gv('entry-contractorphone'):''}</div></div>`:''}
-      ${gv('entry-painter')?`<div class="review-row"><div class="review-label">Painter</div><div class="review-value">${gv('entry-painter')}${gv('entry-painterphone')?' · '+gv('entry-painterphone'):''}</div></div>`:''}
+      ${gv('entry-contractor')||gv('entry-contractorphone')?`<div class="review-row"><div class="review-label">Contractor / Painter</div><div class="review-value">${escapeHtml([gv('entry-contractor'),gv('entry-contractorphone')].filter(Boolean).join(' · '))}</div></div>`:''}
     </div>
     <div class="review-section"><div class="review-section-title">📦 Status</div>
       <div class="review-row"><div class="review-label">Status</div><div class="review-value">${siteStatusBadge(gv('entry-status'))}</div></div>
       ${gv('entry-status')==='Confirmed'&&orderTotal()?`<div class="review-row"><div class="review-label">Conversion Value</div><div class="review-value">₹${orderTotal().toLocaleString('en-IN')}</div></div>`:''}
-      ${gv('entry-status')==='Confirmed'&&gv('entry-ptcode').trim()?`<div class="review-row"><div class="review-label">PT Code</div><div class="review-value">${escapeHtml(gv('entry-ptcode').trim())}</div></div>`:''}
+      ${gv('entry-ptcode').trim()?`<div class="review-row"><div class="review-label">PT Code</div><div class="review-value">${escapeHtml(gv('entry-ptcode').trim())}</div></div>`:''}
       ${gv('entry-sapref').trim()?`<div class="review-row"><div class="review-label">${gv('entry-doctype')||'Reference'}</div><div class="review-value">${escapeHtml(gv('entry-sapref').trim())}</div></div>`:''}
       ${gv('entry-docvalue')?`<div class="review-row"><div class="review-label">${(gv('entry-doctype')||'').replace(/ Number$/,'')||'Document'} Value</div><div class="review-value">₹${Number(gv('entry-docvalue')).toLocaleString('en-IN')}</div></div>`:''}
       ${gv('entry-status')==='Confirmed'&&_invoices.length?`<div class="review-row"><div class="review-label">Invoice images</div><div class="review-value">🧾 ${_invoices.length} · value read from the invoices</div></div>`:''}
@@ -6505,9 +6559,10 @@ async function saveEntry() {
     // only figure the Field activity summary counts as Conv. value. Blank when the site is not converted.
     const invoiced = entryData.status==='Confirmed' && _invoices.length;
     const invoiceFields = {invoiceValue: invoiced ? String(invoiceTotal()) : '', invoiceCount: invoiced ? String(_invoices.length) : '',
-      ptCode: entryData.status==='Confirmed' ? gv('entry-ptcode').trim() : '',   // PT Code, only for a converted site
+      ptCode: gv('entry-ptcode').trim(),   // v4.79: PT Code can be entered on the Dealer step for any site, not only a converted one
+      leadType: gv('entry-leadtype'),      // v4.79
       convValue: entryData.status==='Confirmed' && orderTotal() ? String(orderTotal()) : ''};   // Conv. value counted by the reports
-    const needCols = invoiced || invoiceFields.ptCode || invoiceFields.convValue;
+    const needCols = invoiced || invoiceFields.ptCode || invoiceFields.convValue || invoiceFields.leadType;
     const photoClaim = {siteName:entryData.siteName, buildType:entryData.buildType, siteStage:entryData.siteStage, address:entryData.address};
     if (editId) {
       if (!(await uploadPhotoBeforeSave(entryId, photoClaim))) return;
@@ -6565,7 +6620,8 @@ function showDetail(id) {
     ${e.gps?`<div class="detail-row"><div class="detail-label">GPS Location</div><div class="detail-value"><a href="https://maps.google.com/?q=${e.gpsRaw||e.gps}" target="_blank" style="color:var(--red)">📍 ${e.gps}</a></div></div>`:''}
     <div class="detail-row"><div class="detail-label">Building Type</div><div class="detail-value">${e.buildType||'—'}</div></div>
     <div class="detail-row"><div class="detail-label">Site Stage</div><div class="detail-value">${e.siteStage||'—'}</div></div>
-    ${e.area?`<div class="detail-row"><div class="detail-label">Area</div><div class="detail-value">${e.area} sq.ft</div></div>`:''}
+    ${e.area?`<div class="detail-row"><div class="detail-label">Floor Area</div><div class="detail-value">${e.area} sq.ft</div></div>`:''}
+    ${e.leadType?`<div class="detail-row"><div class="detail-label">Lead Type</div><div class="detail-value">${escapeHtml(String(e.leadType))}</div></div>`:''}
     ${e.leadDate?`<div class="detail-row"><div class="detail-label">Lead Date</div><div class="detail-value">${e.leadDate}</div></div>`:''}
     ${e.sampleDate?`<div class="detail-row"><div class="detail-label">Sample Date</div><div class="detail-value">${e.sampleDate}</div></div>`:''}
     ${e.conversionDate?`<div class="detail-row"><div class="detail-label">Conversion Date</div><div class="detail-value">${e.conversionDate}</div></div>`:''}
@@ -6576,8 +6632,8 @@ function showDetail(id) {
     ${(()=>{try{const od=e.orderDetails?(typeof e.orderDetails==='string'?JSON.parse(e.orderDetails):e.orderDetails):[];return od.length?`<div class="detail-row"><div class="detail-label">Order Details</div><div class="detail-value">${od.map((o,i)=>`${i+1}. ${o.dealer||'—'} · ${o.material||'—'}${o.vol?' · '+o.vol+'L':''}${o.val?' · ₹'+Number(o.val).toLocaleString('en-IN'):''}`).join('<br>')}</div></div>`:'';}catch{return '';}})()}
     <div class="detail-row"><div class="detail-label">Dealer Code</div><div class="detail-value">${e.dealerCode||'—'}</div></div>
     <div class="detail-row"><div class="detail-label">Dealer Name</div><div class="detail-value">${e.dealerName||'—'}</div></div>
-    ${e.contractor?`<div class="detail-row"><div class="detail-label">Contractor</div><div class="detail-value">${e.contractor}${e.contractorPhone?' · 📞 '+e.contractorPhone:''}</div></div>`:''}
-    ${e.painter?`<div class="detail-row"><div class="detail-label">Painter</div><div class="detail-value">${e.painter}${e.painterPhone?' · 📞 '+e.painterPhone:''}</div></div>`:''}
+    ${e.contractor?`<div class="detail-row"><div class="detail-label">Contractor / Painter</div><div class="detail-value">${e.contractor}${e.contractorPhone?' · 📞 '+e.contractorPhone:''}</div></div>`:''}
+    ${e.painter&&e.painter!==e.contractor?`<div class="detail-row"><div class="detail-label">Painter</div><div class="detail-value">${e.painter}${e.painterPhone?' · 📞 '+e.painterPhone:''}</div></div>`:''}
     <div class="detail-row"><div class="detail-label">Status</div><div class="detail-value">${siteStatusBadge(e.status)}</div></div>
     <div class="detail-row"><div class="detail-label">ISC</div><div class="detail-value">${e.iscName}</div></div>
     <div class="detail-row"><div class="detail-label">ASM · Region</div><div class="detail-value">${e.asmName||'—'} · ${e.region||'—'}</div></div>
@@ -9725,10 +9781,10 @@ function exportEntries(scope) {
       'Ref #', 'Date', 'ISC Name', 'ASM Name', 'Region', 'ST', 'BDO',
       'Customer Name', 'Customer Phone', 'Customer Type', 'Referral Type', 'Site Status',
       'Project Name', 'Site Address', 'GPS Location', 'GPS Coordinates',
-      'Building Type', 'Site Stage', 'Area (sq.ft)', 'Expected Paint Date',
+      'Building Type', 'Site Stage', 'Floor Area (sq.ft)', 'Lead Type', 'Expected Paint Date',
       'Competitor Brand', 'Lead Date', 'Sample Date', 'Conversion Date',
       'Products', 'Sample Materials', 'Order Details', 'Est. Site Value (₹)',
-      'Dealer Code', 'Dealer Name', 'Contractor', 'Contractor Phone', 'Painter', 'Painter Phone',
+      'Dealer Code', 'Dealer Name', 'Contractor / Painter', 'Contractor / Painter Phone', 'Painter (old entries)', 'Painter Phone (old entries)',
       'Status', 'Remarks', 'Document Type', 'Billing / Invoice No', 'Billing / Invoice Value', 'PT Code', 'Last Updated'
     ];
     const dataRows = data.map(e => {
@@ -9743,7 +9799,7 @@ function exportEntries(scope) {
         e.iscName||'', e.asmName||'', e.region||'', e.stName||'', e.bdoName||'',
         e.customer||'', e.custPhone||'', e.custType||'', e.refType||'', e.siteStatus||'',
         e.siteName||'', e.address||'', e.gps||'', e.gpsRaw||'',
-        e.buildType||'', e.siteStage||'', e.area||'', e.paintDate||'',
+        e.buildType||'', e.siteStage||'', e.area||'', e.leadType||'', e.paintDate||'',
         e.competitor||'', e.leadDate||'', e.sampleDate||'', e.conversionDate||'',
         products, sampleMats, orderDets, e.siteValue||'',
         e.dealerCode||'', e.dealerName||'', e.contractor||'', e.contractorPhone||'', e.painter||'', e.painterPhone||'',
