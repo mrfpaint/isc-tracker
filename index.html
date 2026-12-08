@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.80</div>
+        <div class="auth-tagline">FIELD ONE · v4.81</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -4152,7 +4152,8 @@ async function _repLoadData(dates) {
 
   const map = {};   // pid -> {p, att:{date:status}, attTime:{date:check-in time}, actDates:Set, one counter per report column}
   people.forEach(p=>{ map[String(p.id)] = {p, att:{}, attTime:{}, actDates:new Set(), dealerKeySet:new Set(), uniqueDealers:0, repeatVisits:0, newSites:0, existingSites:0, updates:0,
-    dealer:0, contractor:0, influencer:0, workAlong:0, office:0, other:0, converted:0, convValue:0, convNoInvoice:0}; });
+    dealer:0, contractor:0, influencer:0, workAlong:0, office:0, other:0, converted:0, convValue:0, convNoInvoice:0,
+    orderVol:0, orderDealers:{}}; });   // v4.81: litres and dealer codes from the Order Details lines of the conversions in range
   // Name lookups, used only when a record's ids match nobody. SKIP blank names: a nameless person
   // would otherwise become the catch-all for every record whose name fields are blank (the "6031
   // visits on a nameless row" bug). byName is keyed by LEVEL so that people who share a name across
@@ -4197,6 +4198,16 @@ async function _repLoadData(dates) {
           const inv = Number(e.convValue)||Number(e.invoiceValue)||0;
           map[pid].convValue += inv;
           if (!inv) map[pid].convNoInvoice++;
+          // v4.81: Dealer Code and Vol (L) of each Order Details line (Products step) of the same conversions
+          // that feed Conv. value — litres summed per dealer code, a line with no code kept under '—'.
+          let od = [];
+          try { od = e.orderDetails ? (typeof e.orderDetails==='string' ? JSON.parse(e.orderDetails) : e.orderDetails) : []; } catch(err) {}
+          (Array.isArray(od) ? od : []).forEach(o=>{
+            const vol = Number(o.vol)||0, code = String(o.dealer||'').trim();
+            if (!vol && !code) return;
+            map[pid].orderVol += vol;
+            map[pid].orderDealers[code||'—'] = (map[pid].orderDealers[code||'—']||0) + vol;
+          });
         }
       }
     }
@@ -4545,12 +4556,16 @@ async function runReport() {
         // v4.66: Unique dealers / Repeat visits re-describe the Dealer visits already inside Total
         // (unique + repeat = visits), so like Converted they stay out of it.
         x.dealerKeySet.forEach(k=>teamDealers.add(k));
-        rows.push([x.p.name, x.p._role, ...chain(x.p), x.p.region||'', pd.status, ...cells.slice(0,3), x.uniqueDealers, x.repeatVisits, ...cells.slice(3), x.converted, x.convValue, total]);
+        // v4.81: Order dealers / Order vol (L) come from the Order Details of the conversions in range; like
+        // Converted and Conv. value they describe entries already counted, so they stay out of Total.
+        const r2 = n => Math.round(n*100)/100;
+        const orderDealers = Object.keys(x.orderDealers).sort().map(c=>`${c} (${r2(x.orderDealers[c])} L)`).join(', ');
+        rows.push([x.p.name, x.p._role, ...chain(x.p), x.p.region||'', pd.status, ...cells.slice(0,3), x.uniqueDealers, x.repeatVisits, ...cells.slice(3), x.converted, orderDealers||'—', r2(x.orderVol), x.convValue, total]);
       });
       rows.sort((a,b)=>b[b.length-1]-a[a.length-1]);
       const H = ['Name','Role','ST / BDO','ASM','RSM','Region','Status','New sites','Existing sites',
                  'Dealer visits','Unique dealers','Repeat visits','Contractor','Influencer','Work along','Office',
-                 'Converted','Conv. value','Total'];
+                 'Converted','Order dealers','Order vol (L)','Conv. value','Total'];
       const at = name => H.indexOf(name);
       const tot=(name)=>rows.reduce((s,r)=>s+r[at(name)],0);
       const inr=(n)=>'₹'+Number(n||0).toLocaleString('en-IN');
@@ -4569,6 +4584,7 @@ async function runReport() {
         + card('Work along', tot('Work along'))
         + card('Office', tot('Office'))
         + card('Converted', tot('Converted'), 'green')
+        + card('Order volume (L)', (Math.round(tot('Order vol (L)')*100)/100).toLocaleString('en-IN'), 'green')
         + `<div class="stat-card green"><div class="stat-value" style="font-size:18px">${inr(totConvValue)}</div><div class="stat-label">Conversion value (from orders)</div></div>`
         + `</div>`
         + (noInvoice ? `<div class="alert alert-info" style="margin-bottom:12px">📦 Conv. value is the Order Details total of each converted site (DPL value). ${noInvoice} conversion${noInvoice>1?'s':''} in this range ${noInvoice>1?'have':'has'} no order value and ${noInvoice>1?'are':'is'} counted at ₹0 — open the entry and fill Material and Vol (L) in Order Details to include it.</div>` : '')
