@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.85</div>
+        <div class="auth-tagline">FIELD ONE · v4.87</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -7315,7 +7315,12 @@ function renderProfile() {
 function telLink(ph) {
   const d = String(ph||'').replace(/[^\d+]/g,'');
   if (d.length < 8) return escapeHtml(ph||'');
-  return `<a href="tel:${d}" style="font-size:12px;color:#2563eb;text-decoration:none;white-space:nowrap">📞 ${escapeHtml(ph)}</a>`;
+  // v4.86: a WhatsApp chat link beside it. wa.me needs the country code, so a bare 10-digit number
+  // (or one typed with a leading 0) is taken as Indian and gets 91; a number typed with + is used as is.
+  let w = d.replace(/\D/g,'');
+  if (!d.startsWith('+')) { w = w.replace(/^0+/,''); if (w.length===10) w = '91'+w; }
+  const wa = w.length>=11 ? ` <a href="https://wa.me/${w}" target="_blank" rel="noopener" style="font-size:12px;color:#15803d;text-decoration:none;white-space:nowrap">💬 WhatsApp</a>` : '';
+  return `<a href="tel:${d}" style="font-size:12px;color:#2563eb;text-decoration:none;white-space:nowrap">📞 ${escapeHtml(ph)}</a>${wa}`;
 }
 async function renderDownline() {
   const el = document.getElementById('downline-content');
@@ -7422,16 +7427,16 @@ async function renderReportingLine() {
     if (u.role==='isc') {
       steps.push({icon:'🏗️', role:'You (ISC)', name:u.name, sub:u.region||''});
       const st = u.stId ? stById[String(u.stId)] : null;
-      steps.push(u.stId ? (st ? {icon:'🧑‍💼', role:(st.role||'ST').toUpperCase(), name:st.name, sub:st.phone||''}
+      steps.push(u.stId ? (st ? {icon:'🧑‍💼', role:(st.role||'ST').toUpperCase(), name:st.name, sub:st.phone||'', ph:true}
         : {icon:'⚠️', role:'ST', name:u.stName||'Unknown', sub:'ST link broken — report to your ASM', warn:true})
         : missing('ST','No ST mapped to you'));
       if (u.bdoId || u.bdoName) {
         const bdo = u.bdoId ? bdoById[String(u.bdoId)] : null;
-        steps.push(bdo ? {icon:'📈', role:(bdo.role||'BDO').toUpperCase(), name:bdo.name, sub:bdo.phone||''}
+        steps.push(bdo ? {icon:'📈', role:(bdo.role||'BDO').toUpperCase(), name:bdo.name, sub:bdo.phone||'', ph:true}
           : {icon:'⚠️', role:'BDO', name:u.bdoName||'Unknown', sub:'BDO link broken — report to your ASM', warn:true});
       }
       const asm = u.asmId ? asmById[String(u.asmId)] : null;
-      steps.push(u.asmId ? (asm ? {icon:'👥', role:'ASM', name:asm.name, sub:asm.phone||''}
+      steps.push(u.asmId ? (asm ? {icon:'👥', role:'ASM', name:asm.name, sub:asm.phone||'', ph:true}
         : {icon:'⚠️', role:'ASM', name:u.asmName||'Unknown', sub:'ASM link broken — report to admin', warn:true})
         : missing('ASM','No ASM mapped to you'));
       const rstep = rsmStepFor(asm); if (rstep) steps.push(rstep);
@@ -7441,7 +7446,7 @@ async function renderReportingLine() {
         && String(i.status||'Active')!=='Inactive');
       steps.push({icon: u.isST?'🧑‍💼':'📈', role:`You (${meRole})`, name:u.name, sub:`${mine.length} ISC${mine.length!==1?'s':''} mapped to you`});
       const asm = u.asmId ? asmById[String(u.asmId)] : null;
-      steps.push(u.asmId ? (asm ? {icon:'👥', role:'ASM', name:asm.name, sub:asm.phone||''}
+      steps.push(u.asmId ? (asm ? {icon:'👥', role:'ASM', name:asm.name, sub:asm.phone||'', ph:true}
         : {icon:'⚠️', role:'ASM', name:u.asmName||'Unknown', sub:'ASM link broken — report to admin', warn:true})
         : missing('ASM','No ASM mapped to you'));
       const rstep = rsmStepFor(asm); if (rstep) steps.push(rstep);
@@ -7463,6 +7468,11 @@ async function renderReportingLine() {
         sub:`${myAsms.length} ASM${myAsms.length!==1?'s':''} · ${nIsc} ISCs under you${nDirect?` · ${nDirect} ST/BDO with no ASM, reporting to you directly`:''}`});
       if (!zone) steps.push({icon:'🏢', role:'Reports to', name:'Sales Head (SH/NH/NSH)', sub:u.region||''});
     }
+
+    // v4.87: only the immediate supervisor's phone number is shown — the first person above you
+    // with a number; everyone further up the line is listed by name only.
+    let phoneShown = false;
+    steps.forEach(s=>{ if (!s.ph) return; if (phoneShown || !s.sub) s.sub = ''; else phoneShown = true; });
 
     el.innerHTML = steps.map((s,i)=>`
       <div style="display:flex;gap:12px;align-items:stretch">
