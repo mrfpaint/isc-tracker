@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.88</div>
+        <div class="auth-tagline">FIELD ONE · v4.90</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -1882,7 +1882,7 @@
     <button class="btn-secondary" style="width:100%;text-align:left;padding:14px;margin-bottom:10px;font-size:15px" onclick="openActivityForm('Site')">🏗️ &nbsp;Site</button>
     <button class="btn-secondary" style="width:100%;text-align:left;padding:14px;margin-bottom:10px;font-size:15px" onclick="openActivityForm('Influencer')">🎨 &nbsp;Influencer <span style="font-size:11px;color:var(--gray)">(architect / interior / engineer)</span></button>
     <button class="btn-secondary" style="width:100%;text-align:left;padding:14px;margin-bottom:10px;font-size:15px" onclick="openActivityForm('Contractor/Painter')">👷 &nbsp;Contractor / Painter <span style="font-size:11px;color:var(--gray)">(incl. builder)</span></button>
-    <button class="btn-secondary" style="width:100%;text-align:left;padding:14px;margin-bottom:10px;font-size:15px" onclick="openActivityForm('Work Along')">🤝 &nbsp;Work Along <span style="font-size:11px;color:var(--gray)" id="picker-workalong-hint">(joint working)</span></button>
+    <button class="btn-secondary" style="width:100%;text-align:left;padding:14px;margin-bottom:10px;font-size:15px" id="picker-workalong-btn" onclick="openActivityForm('Work Along')">🤝 &nbsp;Work Along <span style="font-size:11px;color:var(--gray)" id="picker-workalong-hint">(joint working)</span></button>
     <button class="btn-secondary" style="width:100%;text-align:left;padding:14px;margin-bottom:16px;font-size:15px" onclick="openActivityForm('Office')">🏢 &nbsp;Office <span style="font-size:11px;color:var(--gray)">(office day / meeting)</span></button>
     <button class="btn-secondary" style="width:100%" onclick="closeModal('modal-activity-picker')">Cancel</button>
   </div>
@@ -2938,10 +2938,41 @@ async function DATA_getRSMVisits() {
   }
 }
 
+// v4.90: the ISCs' own activity (everything except site visits, which live in Entries). The sheet is
+// created the first time an ISC saves one (ensureIscVisitsSheet), so until then this is simply empty.
+async function DATA_getISCVisits() {
+  if (!isConfigured()) return LDB.arr('isc_visits') || [];
+  try {
+    const remote = await sheetsGet('ISC_Visits');
+    LDB.set('isc_visits', cacheTrim(remote, 45, 1500));
+    return remote;
+  } catch(e) {
+    return LDB.arr('isc_visits') || [];
+  }
+}
+// Makes sure ISC_Visits exists with the same columns as BDO_Visits before the first row is written.
+let _iscVisitsReady = false;
+async function ensureIscVisitsSheet() {
+  if (_iscVisitsReady || !isConfigured()) return;
+  const head = async sh => {
+    const r = await fetch(`${WORKER_URL}/sheets/read?sheet=${encodeURIComponent(sh+'!1:1')}`);
+    return r.ok ? ((await r.json()).values?.[0] || []) : [];
+  };
+  if (!(await head('ISC_Visits')).length) {
+    const cols = await head('BDO_Visits');
+    if (!cols.length) throw new Error('Could not set up the ISC activity sheet — please tell IT');
+    try { await fetch(`${WORKER_URL}/sheets/createsheet`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'ISC_Visits'})}); } catch(e) {}
+    await repairSheetHeaders('ISC_Visits', cols);
+    if (!(await head('ISC_Visits')).length) throw new Error('Could not set up the ISC activity sheet — please tell IT');
+  }
+  _iscVisitsReady = true;
+}
+
 // Fetch one visits sheet by name — lets the Activity/Reports tabs pick a sheet from the viewed
 // person's role instead of hard-coding ST vs BDO. Unknown names fall back to BDO_Visits.
 async function DATA_getVisitsBySheet(sheet) {
   if (sheet==='ST_Visits')  return DATA_getSTVisits();
+  if (sheet==='ISC_Visits') return DATA_getISCVisits();
   if (sheet==='ASM_Visits') return DATA_getASMVisits();
   if (sheet==='RSM_Visits') return DATA_getRSMVisits();
   return DATA_getBDOVisits();
@@ -2956,8 +2987,11 @@ async function DATA_getVisitsBySheet(sheet) {
 
 // Which visits sheet a given user writes to — STs and SEs share one, BDOs and BDEs another,
 // and ASMs/RSMs (who log the same activities plus joint working) each get their own.
-const ACTIVITY_SHEET_CACHE = {ST_Visits:'st_visits', BDO_Visits:'bdo_visits', ASM_Visits:'asm_visits', RSM_Visits:'rsm_visits'};
+// v4.90: ISCs log dealer / influencer / contractor-painter / office activity too, into their own ISC_Visits
+// sheet (same columns as BDO_Visits). Their site visits stay in Entries, logged through the full site form.
+const ACTIVITY_SHEET_CACHE = {ST_Visits:'st_visits', BDO_Visits:'bdo_visits', ASM_Visits:'asm_visits', RSM_Visits:'rsm_visits', ISC_Visits:'isc_visits'};
 function activitySheetFor(user) {
+  if (user.role==='isc') return 'ISC_Visits';
   if (user.role==='asm') return 'ASM_Visits';
   if (user.role==='rsm') return 'RSM_Visits';
   return user.isST ? 'ST_Visits' : 'BDO_Visits';
@@ -3111,6 +3145,7 @@ async function DATA_addPartyMaster(partyType, rec) {
 async function DATA_addActivity(sheet, rec) {
   const cache = ACTIVITY_SHEET_CACHE[sheet] || 'bdo_visits';
   const arr = LDB.arr(cache); arr.push(rec); LDB.set(cache, arr);
+  if (sheet==='ISC_Visits') await ensureIscVisitsSheet();   // v4.90
   if (isConfigured()) await sheetsAppend(sheet, rec);
 }
 
@@ -3553,7 +3588,7 @@ function launchApp() {
 function buildNav() {
   const nav = document.getElementById('bottom-nav');
   if (currentUser.role==='isc') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.role==='asm') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
   } else if (currentUser.role==='bdo') {
@@ -3986,7 +4021,28 @@ async function renderActivityReport() {
 
     // ── field activities, depending on role ──
     let acts = [], dealerVisitRows = [];   // v4.66: dealer rows kept aside for the unique / repeat line
+    // One logged visit row -> one line of the day (shared by every role's visit sheet)
+    const addVisit = v => {
+      const d = _actRecDate(v);
+      if (!dateSet.has(d)) return;
+      const t = String(v.activityType||'');
+      if (t==='Dealer') dealerVisitRows.push(v);   // v4.66
+      if (t==='Office')
+        acts.push({date:d, time:_actTime(v.time||v.checkInTime||v.createdAt), icon:'🏢', kind:'Office', text:`Office${v.remarks?': '+v.remarks:''}`, place:v.gps||''});
+      else if (t==='Work Along')
+        // Work Along rows carry the partner in withName/withRole, not partyName — without this they read as "(site)".
+        acts.push({date:d, time:_actTime(v.time||v.checkInTime||v.createdAt), icon:'🤝', kind:'Work Along', text:`Work along with ${v.withName||'(no name)'}${v.withRole?' · '+v.withRole:''}`, place:v.address||v.gps||''});
+      else {
+        // For a Site row partySubType holds 'New Site' / 'Existing Site' — worth showing, since
+        // that is the one thing the old line left out about a site visit.
+        const kind = t==='Site' && v.partySubType ? ` (${v.partySubType})` : '';
+        acts.push({date:d, time:_actTime(v.time||v.checkInTime||v.createdAt), icon:'🏗️', kind:(t||'Visit'), text:`${t?t+' visit':'Visit'}: ${v.partyName||v.siteName||v.customer||v.dealerName||v.purpose||'(site)'}${kind}${v.partyFirm?' · '+v.partyFirm:''}`, place:v.address||v.location||v.gps||''});
+      }
+    };
     if (p._role==='ISC') {
+      // v4.90: what the ISC logged besides sites — dealer, influencer, contractor/painter, office
+      (await DATA_getISCVisits().catch(()=>[])).filter(v=>String(v.empId||'')===pid
+          || String(v.empName||'').trim().toLowerCase()===String(p.name||'').trim().toLowerCase()).forEach(addVisit);
       const entries = await DATA_getEntries();
       entries.filter(e=>String(e.iscId||'')===pid).forEach(e=>{
         const cd = String(e.createdAt||'').slice(0,10);
@@ -4002,23 +4058,7 @@ async function renderActivityReport() {
       // (same fix as the v4.44 Reports-tab visit attribution fix; stId/bdoId/stName etc. don't exist on these rows).
       visits.filter(v=>String(v.empId||v.stId||v.bdoId||v.userId||v.iscId||'')===pid
                      || String(v.empName||v.stName||v.bdoName||v.name||'').trim().toLowerCase()===String(p.name||'').trim().toLowerCase())
-        .forEach(v=>{
-          const d = _actRecDate(v);
-          if (!dateSet.has(d)) return;
-          const t = String(v.activityType||'');
-          if (t==='Dealer') dealerVisitRows.push(v);   // v4.66
-          if (t==='Office')
-            acts.push({date:d, time:_actTime(v.time||v.checkInTime||v.createdAt), icon:'🏢', kind:'Office', text:`Office${v.remarks?': '+v.remarks:''}`, place:v.gps||''});
-          else if (t==='Work Along')
-            // Work Along rows carry the partner in withName/withRole, not partyName — without this they read as "(site)".
-            acts.push({date:d, time:_actTime(v.time||v.checkInTime||v.createdAt), icon:'🤝', kind:'Work Along', text:`Work along with ${v.withName||'(no name)'}${v.withRole?' · '+v.withRole:''}`, place:v.address||v.gps||''});
-          else {
-            // For a Site row partySubType holds 'New Site' / 'Existing Site' — worth showing, since
-            // that is the one thing the old line left out about a site visit.
-            const kind = t==='Site' && v.partySubType ? ` (${v.partySubType})` : '';
-            acts.push({date:d, time:_actTime(v.time||v.checkInTime||v.createdAt), icon:'🏗️', kind:(t||'Visit'), text:`${t?t+' visit':'Visit'}: ${v.partyName||v.siteName||v.customer||v.dealerName||v.purpose||'(site)'}${kind}${v.partyFirm?' · '+v.partyFirm:''}`, place:v.address||v.location||v.gps||''});
-          }
-        });
+        .forEach(addVisit);
       // ...plus any ISC site entries where they were tagged (ST/BDO only — see ACT_ROLE_SRC)
       if (src.nameKey) {
         const entries = await DATA_getEntries();
@@ -4165,6 +4205,8 @@ async function _repLoadData(dates) {
   try { bdoVisits = await DATA_getBDOVisits(); } catch(e){}
   try { asmVisits = await DATA_getASMVisits(); } catch(e){}
   try { rsmVisits = await DATA_getRSMVisits(); } catch(e){}
+  let iscVisits=[];   // v4.90: ISCs' dealer / influencer / contractor / office activity
+  try { iscVisits = await DATA_getISCVisits(); } catch(e){}
 
   const map = {};   // pid -> {p, att:{date:status}, attTime:{date:check-in time}, actDates:Set, one counter per report column}
   people.forEach(p=>{ map[String(p.id)] = {p, att:{}, attTime:{}, actDates:new Set(), dealerKeySet:new Set(), uniqueDealers:0, repeatVisits:0, newSites:0, existingSites:0, updates:0,
@@ -4250,7 +4292,7 @@ async function _repLoadData(dates) {
   // report can be built once every row is in (dealerHandles / makeDealerIndex hold the identity rule).
   const dealerIdx = makeDealerIndex(), dealerRows = [];
   // Each visits sheet holds exactly one level, so a row's sheet tells us which name index to use.
-  [[stVisits,'ST'], [bdoVisits,'BDO'], [asmVisits,'ASM'], [rsmVisits,'RSM']].forEach(([rows,level])=>rows.forEach(v=>{
+  [[stVisits,'ST'], [bdoVisits,'BDO'], [asmVisits,'ASM'], [rsmVisits,'RSM'], [iscVisits,'ISC']].forEach(([rows,level])=>rows.forEach(v=>{
     const d=_actRecDate(v); if (!dateSet.has(d)) return;
     // Visit rows store the person as empId/empName (see baseActivityRow) — match those first.
     let pid = String(v.empId||v.stId||v.bdoId||v.userId||'');
@@ -4804,7 +4846,12 @@ function toggleMachineType() {
 }
 
 // FAB handler for ST/BDO.
-function openActivityPicker() { openModal('modal-activity-picker'); }
+function openActivityPicker() {
+  // v4.90: Work Along is for ST/BDO and managers — an ISC is the one being worked along with
+  const w = document.getElementById('picker-workalong-btn');
+  if (w) w.style.display = currentUser.role==='isc' ? 'none' : '';
+  openModal('modal-activity-picker');
+}
 
 // Applies a type's labels + sub-type options to the shared party form (used for both new and edit).
 function applyPartyConfig(cfg, subTypeCurrent) {
@@ -4901,6 +4948,10 @@ async function saveActivityJoint() {
 // Opens the right form for the chosen activity type, blanked and dated today.
 async function openActivityForm(type) {
   closeModal('modal-activity-picker');
+  if (currentUser.role==='isc') {   // v4.90: an ISC's site visit is the full site form (saved to Entries); no Work Along
+    if (type === 'Site') { showNewEntryModal(); return; }
+    if (type === 'Work Along') return;
+  }
   if (type === 'Work Along') { openJointForm(); return; }
   if (type === 'Office') {
     ['ao-activity-id','ao-gps','ao-remarks'].forEach(id=>sv(id,''));
@@ -5085,7 +5136,7 @@ function baseActivityRow(activityType) {
   return {
     id: 'act'+Date.now(),
     activityType,
-    role: currentUser.role==='asm' ? 'ASM' : currentUser.role==='rsm' ? (currentUser.empRole||'RSM') : (currentUser.empRole || (currentUser.isST ? 'ST' : 'BDO')),
+    role: currentUser.role==='isc' ? 'ISC' : currentUser.role==='asm' ? 'ASM' : currentUser.role==='rsm' ? (currentUser.empRole||'RSM') : (currentUser.empRole || (currentUser.isST ? 'ST' : 'BDO')),
     empId: currentUser.id||'', empName: currentUser.name||'',
     asmId: currentUser.asmId||'', asmName: currentUser.asmName||'',
     region: currentUser.region||'',
@@ -5280,6 +5331,12 @@ async function renderMyActivity() {
     // activity then keeps the retired id and vanishes from this list. Fall back to an exact name
     // match so the history stays visible, the same attribution fallback the Activity and Reports
     // tabs already use on these sheets.
+    // v4.90: an ISC's list has no Site or Work Along entries — sites are under My Sites — so those two filters are hidden
+    const isIsc = currentUser.role==='isc';
+    document.querySelectorAll('#tab-myactivity .filter-btn').forEach(b=>{
+      const oc = b.getAttribute('onclick')||'';
+      b.style.display = isIsc && (oc.includes("'Site'") || oc.includes("'Work Along'")) ? 'none' : '';
+    });
     const myName = String(currentUser.name||'').trim().toLowerCase();
     const all = (await DATA_getMyVisits())
       .filter(a=>a.id && (String(a.empId)===String(currentUser.id)
@@ -5289,14 +5346,14 @@ async function renderMyActivity() {
     document.getElementById('myact-total').textContent = all.length;
     document.getElementById('myact-month').textContent = all.filter(a=>String(a.visitDate||'').startsWith(month)).length;
     document.getElementById('myact-today').textContent = all.filter(a=>a.visitDate===today).length;
-    const roleLabel = currentUser.role==='asm' ? 'ASM' : currentUser.role==='rsm' ? (currentUser.empRole||'RSM') : (currentUser.empRole||(currentUser.isST?'ST':'BDO'));
+    const roleLabel = isIsc ? 'ISC' : currentUser.role==='asm' ? 'ASM' : currentUser.role==='rsm' ? (currentUser.empRole||'RSM') : (currentUser.empRole||(currentUser.isST?'ST':'BDO'));
     document.getElementById('myactivity-subtitle').textContent = `${currentUser.name} · ${roleLabel}${currentUser.region?' · '+currentUser.region:''}`;
 
     let shown = _myActivityFilter==='all' ? all : all.filter(a=>a.activityType===_myActivityFilter);
     const df = gv('act-date-from'), dt = gv('act-date-to');
     if (df) shown = shown.filter(a=>a.visitDate && a.visitDate>=df);
     if (dt) shown = shown.filter(a=>a.visitDate && a.visitDate<=dt);
-    if (!shown.length) { el.innerHTML = emptyState('📋','No activity yet','Tap + to log a visit'); return; }
+    if (!shown.length) { el.innerHTML = emptyState('📋','No activity yet', isIsc ? 'Tap + to log a dealer, influencer, contractor or office visit. Site visits are under My Sites.' : 'Tap + to log a visit'); return; }
 
     shown.sort((a,b)=>String(b.visitDate||'').localeCompare(String(a.visitDate||'')) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
     el.innerHTML = shown.map(a=>{
@@ -5730,9 +5787,10 @@ function captureGPSInto(inputId='entry-gps', statusId='gps-status', btnId='gps-b
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
 }
-// The "+" button means different things per role: ISCs log a site visit, ST/BDO pick an activity type.
+// The "+" button opens the activity picker for everyone who logs field work (v4.90: ISCs included — their
+// Site choice opens the full site form, and Work Along is not offered to them).
 function onFabClick() {
-  if (['bdo','asm','rsm'].includes(currentUser.role)) openActivityPicker();
+  if (['isc','bdo','asm','rsm'].includes(currentUser.role)) openActivityPicker();   // v4.90: ISCs pick a type too
   else showNewEntryModal();
 }
 
@@ -7397,8 +7455,11 @@ async function renderDownline() {
     // v4.88: a search box once the team is too big to scan by eye (more than 15 people)
     const people = (html.match(/data-q="[^"]/g)||[]).length;
     const search = people > 15 ? `<input type="search" class="form-input" id="downline-search" placeholder="🔍 Search name, phone or region" oninput="filterDownline(this.value)" style="margin-bottom:6px"><div id="downline-search-note" style="font-size:12px;color:var(--gray);margin-bottom:4px"></div>` : '';
+    // v4.89: open or close every level at once (only where there are levels — an ST/BDO's list is flat)
+    const tbtn = 'background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--dark);cursor:pointer';
+    const tools = html.includes('<details') ? `<div style="display:flex;gap:8px;margin-bottom:6px"><button type="button" style="${tbtn}" onclick="toggleDownlineAll(true)">▾ Expand all</button><button type="button" style="${tbtn}" onclick="toggleDownlineAll(false)">▸ Collapse all</button></div>` : '';
     el.innerHTML = html
-      ? `<div style="font-size:12px;color:var(--gray);margin-bottom:6px">${n(seen.size,'ISC')} under you${u.role==='bdo'?'':' · tap a name to open their team'}</div>${search}<div id="downline-tree">${html}</div>`
+      ? `<div style="font-size:12px;color:var(--gray);margin-bottom:6px">${n(seen.size,'ISC')} under you${u.role==='bdo'?'':' · tap a name to open their team'}</div>${search}${tools}<div id="downline-tree">${html}</div>`
       : '<div style="color:var(--gray);font-size:13px">Nobody is mapped under you yet.</div>';
   } catch(e) { el.innerHTML = `<div style="color:var(--gray);font-size:12px">Could not load your team</div>`; }
 }
@@ -7428,6 +7489,14 @@ function filterDownline(raw) {
   };
   for (const k of tree.children) if (k.hasAttribute('data-q')) visit(k, false);
   if (note) note.textContent = !q ? '' : hits ? `${hits} match${hits!==1?'es':''}` : 'No one in your team matches that.';
+}
+
+// v4.89: Expand all / Collapse all for the downline tree. During a search only the rows the search
+// left showing are opened, so expanding never brings back people the search filtered out.
+function toggleDownlineAll(open) {
+  const tree = document.getElementById('downline-tree');
+  if (!tree) return;
+  tree.querySelectorAll('details').forEach(d=>{ d.open = open && d.style.display!=='none'; });
 }
 
 // "My Reporting Line": every user's chain upward, resolved LIVE by id from the master
