@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.83</div>
+        <div class="auth-tagline">FIELD ONE · v4.84</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -1024,6 +1024,11 @@
     <div class="section-card" id="reporting-line-section" style="display:none">
       <div class="section-header"><div class="section-title">🧭 My Reporting Line</div></div>
       <div class="section-body" id="reporting-line-content"></div>
+    </div>
+    <!-- v4.84: the chain downward — everyone mapped under a manager (ST/BDO, ASM, RSM, heads), resolved LIVE like the line above -->
+    <div class="section-card" id="downline-section" style="display:none">
+      <div class="section-header"><div class="section-title">👥 My Team (Downline)</div></div>
+      <div class="section-body" id="downline-content"></div>
     </div>
     <div class="section-card" id="asm-profile-section">
       <div class="section-header"><div class="section-title">ASM Details</div></div>
@@ -7299,6 +7304,87 @@ function renderProfile() {
     document.getElementById('isc-details-content').innerHTML=`<div class="detail-row"><div class="detail-label">ST</div><div class="detail-value">${u.stName||'—'}</div></div><div class="detail-row"><div class="detail-label">BDO</div><div class="detail-value">${u.bdoName||'—'}</div></div><div class="detail-row"><div class="detail-label">Region</div><div class="detail-value">${u.region||'—'}</div></div><div class="detail-row"><div class="detail-label">Dealer Codes</div><div class="detail-value">${codes.join(', ')||'—'}</div></div>`;
   }
   renderReportingLine();
+  renderDownline();
+}
+
+// v4.84 "My Team (Downline)": the same live mapping read downward, for anyone with people under them.
+//   ST/SE/BDO/BDE → their ISCs · ASM → ST/BDO, each with their ISCs · RSM → ASMs → ST/BDO → ISCs,
+//   plus the team with no ASM that the RSM covers directly (v4.69) · SH/NH/NSH → the same, grouped by RSM.
+// Inactive people are left out; a Vacant ASM seat stays as a row so its team is still visible.
+async function renderDownline() {
+  const el = document.getElementById('downline-content');
+  const card = document.getElementById('downline-section');
+  if (!el || !card) return;
+  const u = currentUser;
+  if (!u || !['bdo','asm','rsm'].includes(u.role)) { card.style.display='none'; return; }
+  card.style.display='block';
+  el.innerHTML = '<div style="color:var(--gray);font-size:13px;padding:6px">⏳ Loading...</div>';
+  try {
+    const [iscsAll, stsAll, bdosAll, asms, rsms] = await Promise.all([
+      DATA_getISCs(), DATA_getSTs(), DATA_getBDOs(), DATA_getASMs(), DATA_getRSMs()]);
+    const live = r => String(r.status||'Active')!=='Inactive';
+    const iscs = iscsAll.filter(live), sts = stsAll.filter(live), bdos = bdosAll.filter(live);
+    const sid = v => String(v||''), me = sid(u.id);
+    const n = (k, w) => `${k} ${w}${k!==1?'s':''}`;
+    const sorted = list => list.slice().sort(byName);
+    const none = '<div style="font-size:12px;color:var(--gray);padding:4px 0 6px 4px">Nobody mapped</div>';
+    const seen = new Set();   // distinct ISCs shown, for the headline count
+    const leaf = (icon, p) => `<div style="display:flex;gap:8px;align-items:baseline;padding:5px 0 5px 4px;font-size:13px;flex-wrap:wrap">
+        <span>${icon}</span><span style="font-weight:600;color:var(--dark)">${escapeHtml(p.name||'—')}</span>
+        <span style="font-size:11px;color:var(--gray)">${escapeHtml([p.region, p.phone].filter(Boolean).join(' · '))}</span></div>`;
+    const branch = (icon, role, name, sub, inner, open) => `<details${open?' open':''} style="margin:2px 0">
+        <summary style="cursor:pointer;padding:6px 0;font-size:13px">${icon}
+          <span style="font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${escapeHtml(role)}</span>
+          <span style="font-weight:600;color:var(--dark)">${escapeHtml(name||'—')}</span>
+          <span style="font-size:11px;color:var(--gray)">${escapeHtml(sub||'')}</span></summary>
+        <div style="border-left:2px solid var(--border);margin-left:8px;padding-left:12px">${inner||none}</div></details>`;
+    const iscRows = list => sorted(list).map(i=>{ seen.add(sid(i.id)); return leaf('🏗️', i); }).join('');
+    // ST and BDO rows with their ISCs, then any ISC of `iscL` that sits under neither
+    const team = (stL, bdoL, iscL) => {
+      const covered = new Set();
+      const part = (list, key, icon, dflt) => sorted(list).map(p=>{
+        const mine = iscs.filter(i=>sid(i[key])===sid(p.id));
+        mine.forEach(i=>covered.add(sid(i.id)));
+        return branch(icon, (p.role||dflt).toUpperCase(), p.name, [n(mine.length,'ISC'), p.phone].filter(Boolean).join(' · '), iscRows(mine));
+      }).join('');
+      const h = part(stL,'stId','🧑‍💼','ST') + part(bdoL,'bdoId','📈','BDO');
+      const loose = iscL.filter(i=>!covered.has(sid(i.id)));
+      return h + (loose.length ? branch('🏗️','ISCs','No ST / BDO mapped', n(loose.length,'ISC'), iscRows(loose)) : '');
+    };
+    const asmNode = a => {
+      const id = sid(a.id), mineOf = list => list.filter(p=>sid(p.asmId)===id);
+      const stL = mineOf(sts), bdoL = mineOf(bdos), iscL = mineOf(iscs);
+      return branch('👥', String(a.status||'')==='Vacant'?'ASM seat':'ASM', a.name, `${stL.length} ST · ${bdoL.length} BDO · ${n(iscL.length,'ISC')}`, team(stL, bdoL, iscL));
+    };
+
+    let html = '';
+    if (u.role==='bdo') {
+      html = iscRows(iscs.filter(i=>sid(u.isST ? i.stId : i.bdoId)===me));
+    } else if (u.role==='asm') {
+      const mineOf = list => list.filter(p=>sid(p.asmId)===me);
+      html = team(mineOf(sts), mineOf(bdos), mineOf(iscs));
+    } else {
+      const sc = await rsmFieldScope(asms);
+      const myAsms = sorted(sc.myAsms.filter(live));
+      if (headZoneOf(u)) {   // SH / NH / NSH: one level more — RSM first
+        const rsmById = {}; rsms.forEach(r=>{ rsmById[sid(r.id)] = r; });
+        const groups = {};
+        myAsms.forEach(a=>{ const k = rsmById[sid(a.rsmId)] ? sid(a.rsmId) : ''; (groups[k] = groups[k]||[]).push(a); });
+        html = sorted(Object.keys(groups).filter(Boolean).map(k=>rsmById[k]))
+          .map(r=>branch('🌐','RSM', r.name, [n(groups[sid(r.id)].length,'ASM'), r.region].filter(Boolean).join(' · '), groups[sid(r.id)].map(asmNode).join(''))).join('');
+        if (groups['']) html += branch('⚠️','ASMs','No RSM mapped', n(groups[''].length,'ASM'), groups[''].map(asmNode).join(''));
+      } else html = myAsms.map(asmNode).join('');
+      // v4.69 cover: people with no working ASM above them, not already listed under a seat of mine
+      const directOf = list => list.filter(p=>sc.direct(p) && !sc.myAsmIds.has(sid(p.asmId)));
+      const dSt = directOf(sts), dBdo = directOf(bdos), dIsc = directOf(iscs);
+      if (dSt.length || dBdo.length || dIsc.length)
+        html += branch('⚠️','No ASM','Reporting to you directly', `${dSt.length} ST · ${dBdo.length} BDO · ${n(dIsc.length,'ISC')}`, team(dSt, dBdo, dIsc));
+    }
+
+    el.innerHTML = html
+      ? `<div style="font-size:12px;color:var(--gray);margin-bottom:6px">${n(seen.size,'ISC')} under you${u.role==='bdo'?'':' · tap a name to open their team'}</div>${html}`
+      : '<div style="color:var(--gray);font-size:13px">Nobody is mapped under you yet.</div>';
+  } catch(e) { el.innerHTML = `<div style="color:var(--gray);font-size:12px">Could not load your team</div>`; }
 }
 
 // "My Reporting Line": every user's chain upward, resolved LIVE by id from the master
