@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.87</div>
+        <div class="auth-tagline">FIELD ONE · v4.88</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -7340,10 +7340,12 @@ async function renderDownline() {
     const sorted = list => list.slice().sort(byName);
     const none = '<div style="font-size:12px;color:var(--gray);padding:4px 0 6px 4px">Nobody mapped</div>';
     const seen = new Set();   // distinct ISCs shown, for the headline count
-    const leaf = (icon, p) => `<div style="display:flex;gap:8px;align-items:baseline;padding:5px 0 5px 4px;font-size:13px;flex-wrap:wrap">
+    // v4.88: what the search box matches a person on — name, phone (as typed and digits only) and region (as typed and as a key)
+    const qOf = p => p ? [p.name, p.phone, String(p.phone||'').replace(/\D/g,''), p.region, regionKey(p.region)].filter(Boolean).join(' ').toLowerCase().replace(/["<>&]/g,' ') : '';
+    const leaf = (icon, p) => `<div data-q="${qOf(p)}" style="display:flex;gap:8px;align-items:baseline;padding:5px 0 5px 4px;font-size:13px;flex-wrap:wrap">
         <span>${icon}</span><span style="font-weight:600;color:var(--dark)">${escapeHtml(p.name||'—')}</span>
         <span style="font-size:11px;color:var(--gray)">${escapeHtml(p.region||'')}</span>${telLink(p.phone)}</div>`;
-    const branch = (icon, role, name, sub, inner, phone) => `<details style="margin:2px 0">
+    const branch = (icon, role, name, sub, inner, phone, p) => `<details data-q="${qOf(p)}" style="margin:2px 0">
         <summary style="cursor:pointer;padding:6px 0;font-size:13px">${icon}
           <span style="font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;font-weight:700">${escapeHtml(role)}</span>
           <span style="font-weight:600;color:var(--dark)">${escapeHtml(name||'—')}</span>
@@ -7356,7 +7358,7 @@ async function renderDownline() {
       const part = (list, key, icon, dflt) => sorted(list).map(p=>{
         const mine = iscs.filter(i=>sid(i[key])===sid(p.id));
         mine.forEach(i=>covered.add(sid(i.id)));
-        return branch(icon, (p.role||dflt).toUpperCase(), p.name, n(mine.length,'ISC'), iscRows(mine), p.phone);
+        return branch(icon, (p.role||dflt).toUpperCase(), p.name, n(mine.length,'ISC'), iscRows(mine), p.phone, p);
       }).join('');
       const h = part(stL,'stId','🧑‍💼','ST') + part(bdoL,'bdoId','📈','BDO');
       const loose = iscL.filter(i=>!covered.has(sid(i.id)));
@@ -7365,7 +7367,7 @@ async function renderDownline() {
     const asmNode = a => {
       const id = sid(a.id), mineOf = list => list.filter(p=>sid(p.asmId)===id);
       const stL = mineOf(sts), bdoL = mineOf(bdos), iscL = mineOf(iscs);
-      return branch('👥', String(a.status||'')==='Vacant'?'ASM seat':'ASM', a.name, `${stL.length} ST · ${bdoL.length} BDO · ${n(iscL.length,'ISC')}`, team(stL, bdoL, iscL), a.phone);
+      return branch('👥', String(a.status||'')==='Vacant'?'ASM seat':'ASM', a.name, `${stL.length} ST · ${bdoL.length} BDO · ${n(iscL.length,'ISC')}`, team(stL, bdoL, iscL), a.phone, a);
     };
 
     let html = '';
@@ -7382,7 +7384,7 @@ async function renderDownline() {
         const groups = {};
         myAsms.forEach(a=>{ const k = rsmById[sid(a.rsmId)] ? sid(a.rsmId) : ''; (groups[k] = groups[k]||[]).push(a); });
         html = sorted(Object.keys(groups).filter(Boolean).map(k=>rsmById[k]))
-          .map(r=>branch('🌐','RSM', r.name, [n(groups[sid(r.id)].length,'ASM'), r.region].filter(Boolean).join(' · '), groups[sid(r.id)].map(asmNode).join(''), r.phone)).join('');
+          .map(r=>branch('🌐','RSM', r.name, [n(groups[sid(r.id)].length,'ASM'), r.region].filter(Boolean).join(' · '), groups[sid(r.id)].map(asmNode).join(''), r.phone, r)).join('');
         if (groups['']) html += branch('⚠️','ASMs','No RSM mapped', n(groups[''].length,'ASM'), groups[''].map(asmNode).join(''));
       } else html = myAsms.map(asmNode).join('');
       // v4.69 cover: people with no working ASM above them, not already listed under a seat of mine
@@ -7392,10 +7394,40 @@ async function renderDownline() {
         html += branch('⚠️','No ASM','Reporting to you directly', `${dSt.length} ST · ${dBdo.length} BDO · ${n(dIsc.length,'ISC')}`, team(dSt, dBdo, dIsc));
     }
 
+    // v4.88: a search box once the team is too big to scan by eye (more than 15 people)
+    const people = (html.match(/data-q="[^"]/g)||[]).length;
+    const search = people > 15 ? `<input type="search" class="form-input" id="downline-search" placeholder="🔍 Search name, phone or region" oninput="filterDownline(this.value)" style="margin-bottom:6px"><div id="downline-search-note" style="font-size:12px;color:var(--gray);margin-bottom:4px"></div>` : '';
     el.innerHTML = html
-      ? `<div style="font-size:12px;color:var(--gray);margin-bottom:6px">${n(seen.size,'ISC')} under you${u.role==='bdo'?'':' · tap a name to open their team'}</div>${html}`
+      ? `<div style="font-size:12px;color:var(--gray);margin-bottom:6px">${n(seen.size,'ISC')} under you${u.role==='bdo'?'':' · tap a name to open their team'}</div>${search}<div id="downline-tree">${html}</div>`
       : '<div style="color:var(--gray);font-size:13px">Nobody is mapped under you yet.</div>';
   } catch(e) { el.innerHTML = `<div style="color:var(--gray);font-size:12px">Could not load your team</div>`; }
+}
+
+// v4.88: filters the downline tree as the user types. A person matches on name, phone or region; the
+// branches above a match open so the line to them is visible, and a manager who matches is shown with
+// their whole team beneath. Clearing the box brings back the full collapsed tree.
+function filterDownline(raw) {
+  const tree = document.getElementById('downline-tree'), note = document.getElementById('downline-search-note');
+  if (!tree) return;
+  const q = String(raw||'').trim().toLowerCase();
+  // also try the text without spaces/dashes ("98765 43210", "south-1") and, for a region typed in words, its key ("south i" → south1)
+  const alts = [q, q.replace(/[^a-z0-9]/g,''), /[\s-]/.test(q) ? regionKey(q) : ''].filter((v,i,a)=>v && a.indexOf(v)===i);
+  let hits = 0;
+  const visit = (node, force) => {
+    const dq = node.dataset.q || '';
+    const own = !!q && !!dq && alts.some(a=>dq.includes(a));
+    if (own) hits++;
+    const self = !q || force || own;
+    if (node.tagName!=='DETAILS') { node.style.display = self ? 'flex' : 'none'; return self; }
+    let any = false;
+    for (const k of node.lastElementChild.children) if (k.hasAttribute('data-q')) any = visit(k, self) || any;
+    const vis = self || any;
+    node.style.display = vis ? '' : 'none';
+    node.open = !!q && !force && vis;
+    return vis;
+  };
+  for (const k of tree.children) if (k.hasAttribute('data-q')) visit(k, false);
+  if (note) note.textContent = !q ? '' : hits ? `${hits} match${hits!==1?'es':''}` : 'No one in your team matches that.';
 }
 
 // "My Reporting Line": every user's chain upward, resolved LIVE by id from the master
