@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.81</div>
+        <div class="auth-tagline">FIELD ONE · v4.83</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -881,6 +881,7 @@
         <option value="ghost">⚠️ Present but NO activity</option>
         <option value="attendance">📅 Attendance summary</option>
         <option value="activity">🏗️ Field activity summary</option>
+        <option value="iscdealers">🧾 ISC conversions by dealer</option>
         <option value="dealers">🏪 Dealer coverage</option>
         <option value="daywise">📆 Attendance day-wise register</option>
       </select>
@@ -942,6 +943,8 @@
 
   <!-- PROJECT LEADS — RERA-registered projects nearing completion. Rows are written daily into the
        RERALeads table by the GitHub Action in rera-monitor/ (Tamil Nadu + Andhra Pradesh today).
+       v4.82: the same table also takes construction sites spotted from satellite images
+       (construction-radar/push-leads.mjs, source "satellite:…"); their completion date is an estimate.
        The app only reads that table and lets BDO/ASM/RSM/Admin update status, owner and notes. -->
   <div id="tab-leads" class="main-content" style="display:none">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:4px;gap:8px">
@@ -951,7 +954,7 @@
         <button class="btn-sm" style="background:white;border:1.5px solid var(--border);color:var(--dark)" onclick="exportLeads()">⬇ Export</button>
       </div>
     </div>
-    <div class="page-subtitle" id="leads-subtitle">RERA-registered projects nearing completion · TN, AP, Karnataka, MP, Maharashtra · refreshed every morning</div>
+    <div class="page-subtitle" id="leads-subtitle">RERA-registered projects nearing completion · TN, AP, Karnataka, MP, Maharashtra · refreshed every morning · plus sites spotted by satellite (Kochi pilot)</div>
     <div class="stats-row s4">
       <div class="stat-card red"><div class="stat-value" id="lstat-now">0</div><div class="stat-label">Painting stage · ≤ 6 mo</div></div>
       <div class="stat-card gold"><div class="stat-value" id="lstat-soon">0</div><div class="stat-label">6 – 12 months</div></div>
@@ -970,6 +973,9 @@
       <select class="form-select" id="leads-district" style="flex:1;min-width:120px;font-size:13px" onchange="renderLeadsList()"><option value="">All districts</option></select>
       <select class="form-select" id="leads-status" style="flex:1;min-width:110px;font-size:13px" onchange="renderLeadsList()">
         <option value="">Any status</option><option>New</option><option>Contacted</option><option>Quoted</option><option>Won</option><option>Lost</option>
+      </select>
+      <select class="form-select" id="leads-source" style="flex:1;min-width:120px;font-size:13px" onchange="renderLeadsList()">
+        <option value="">All sources</option><option value="rera">RERA register</option><option value="sat">Satellite</option>
       </select>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
@@ -3600,9 +3606,11 @@ let _leadOpen = null;     // lead currently shown in the modal
 function leadMonths(l){ if(!l || !l.completionDate) return null; const d=new Date(l.completionDate); if(isNaN(d)) return null; return (d - Date.now())/(30.44*86400000); }
 // Painting is a finishing trade: ≤6 months to completion (or just completed) = painting stage.
 function leadStage(l){ const m=leadMonths(l); if(m===null) return 'later'; if(m<=6) return 'now'; if(m<=12) return 'soon'; return 'later'; }
+// v4.82: satellite-spotted sites share the table. Their completionDate is a rough estimate from the building stage seen from above.
+function leadIsSat(l){ return String(l?.source||'').startsWith('satellite'); }
 function leadStageBadge(l){
   const s=leadStage(l), m=leadMonths(l);
-  const txt = m===null ? 'No date' : m<-0.5 ? `Completion ${Math.abs(Math.round(m))} mo ago` : m<1 ? 'Completing this month' : `${Math.round(m)} mo to completion`;
+  const txt = m===null ? 'No date' : leadIsSat(l) ? (m<1 ? 'Painting due about now (est.)' : `About ${Math.round(m)} mo to painting (est.)`) : m<-0.5 ? `Completion ${Math.abs(Math.round(m))} mo ago` : m<1 ? 'Completing this month' : `${Math.round(m)} mo to completion`;
   const cls = s==='now' ? 'badge-notconverted' : s==='soon' ? 'badge-pending' : 'badge-confirmed';
   return `<span class="status-badge ${cls}">${txt}</span>`;
 }
@@ -3648,9 +3656,9 @@ function filterLeads(stage,el){ _leadsStage=stage; document.querySelectorAll('#t
 
 function renderLeadsList(){
   const list=document.getElementById('leads-list'); if(!list) return;
-  const st=gv('leads-state'), ds=gv('leads-district'), status=gv('leads-status'), q=gv('leads-search').trim().toLowerCase(), sort=gv('leads-sort')||'completion';
+  const st=gv('leads-state'), ds=gv('leads-district'), status=gv('leads-status'), src=gv('leads-source'), q=gv('leads-search').trim().toLowerCase(), sort=gv('leads-sort')||'completion';
   // Stats describe the state/district slice the user is looking at, not the whole country.
-  const scope=_leads.filter(l=>(!st||l.state===st)&&(!ds||l.district===ds));
+  const scope=_leads.filter(l=>(!st||l.state===st)&&(!ds||l.district===ds)&&(!src||(src==='sat')===leadIsSat(l)));
   const setN=(id,n)=>{const el=document.getElementById(id); if(el) el.textContent=n;};
   setN('lstat-now', scope.filter(l=>leadStage(l)==='now').length);
   setN('lstat-soon', scope.filter(l=>leadStage(l)==='soon').length);
@@ -3682,9 +3690,9 @@ function leadCard(l){
   const where=[l.locality,l.district].filter(Boolean).join(', ');
   const facts=[l.units?`${l.units} units`:'', l.floors||'', l.projectType||''].filter(Boolean);
   return `<div class="entry-card" onclick="openLead('${escapeHtml(l.id)}')">
-    <div class="entry-card-top"><div style="min-width:0;flex:1;padding-right:8px"><div class="entry-name">${escapeHtml(l.projectName||'(unnamed project)')}</div><div class="entry-sub">${escapeHtml(l.promoter||'Promoter not listed on portal')}</div></div>${leadStageBadge(l)}</div>
+    <div class="entry-card-top"><div style="min-width:0;flex:1;padding-right:8px"><div class="entry-name">${escapeHtml(l.projectName||'(unnamed project)')}</div><div class="entry-sub">${escapeHtml(l.promoter||(leadIsSat(l)?'🛰️ Spotted by satellite · not yet checked on site':'Promoter not listed on portal'))}</div></div>${leadStageBadge(l)}</div>
     <div class="entry-sub">📍 ${escapeHtml(where||'Location not parsed')} · ${escapeHtml(LEAD_STATE_NAMES[l.state]||l.state||'')}</div>
-    <div class="entry-meta">${facts.map(f=>`<span class="meta-tag">${escapeHtml(f)}</span>`).join('')}<span class="meta-tag">Completion ${fmtDate(l.completionDate)}</span>${stars?`<span class="meta-tag" style="color:#b45309">${stars}</span>`:''}</div>
+    <div class="entry-meta">${facts.map(f=>`<span class="meta-tag">${escapeHtml(f)}</span>`).join('')}<span class="meta-tag">${leadIsSat(l)?'Est. completion':'Completion'} ${fmtDate(l.completionDate)}</span>${stars?`<span class="meta-tag" style="color:#b45309">${stars}</span>`:''}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span class="status-badge ${statusCls}">${escapeHtml(l.status||'New')}</span><span class="entry-sub">${l.assignedTo?'👤 '+escapeHtml(l.assignedTo):'Unassigned'}</span></div>
     ${l.aiSummary?`<div class="entry-sub" style="margin-top:6px;color:#1f2937">✨ ${escapeHtml(l.aiSummary)}</div>`:''}
   </div>`;
@@ -3693,21 +3701,24 @@ function leadCard(l){
 function openLead(id){
   const l=_leads.find(x=>x.id===id); if(!l) return; _leadOpen=l;
   document.getElementById('lead-m-title').textContent=l.projectName||'(unnamed project)';
-  document.getElementById('lead-m-sub').textContent=[LEAD_STATE_NAMES[l.state]||l.state, l.regNo, l.regDate?'registered '+fmtDate(l.regDate):''].filter(Boolean).join(' · ');
+  const sat=leadIsSat(l);
+  document.getElementById('lead-m-sub').textContent=[LEAD_STATE_NAMES[l.state]||l.state, sat?'Satellite detection':'', l.regNo, l.regDate?'registered '+fmtDate(l.regDate):'', sat&&l.firstSeen?'first seen '+fmtDate(l.firstSeen):''].filter(Boolean).join(' · ');
   const row=(k,v)=>v?`<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--border)"><div style="flex:0 0 100px;color:var(--gray)">${k}</div><div style="flex:1;word-break:break-word">${v}</div></div>`:'';
   document.getElementById('lead-m-body').innerHTML=
-    row('Stage',leadStageBadge(l))+row('Completion',fmtDate(l.completionDate))+row('Promoter',escapeHtml(l.promoter))
+    row('Stage',leadStageBadge(l))+row(sat?'Est. completion':'Completion',fmtDate(l.completionDate)+(sat?' <span style="color:var(--gray);font-size:11px">(rough estimate)</span>':''))+row('Promoter',escapeHtml(l.promoter))
     +row('Location',escapeHtml([l.locality,l.district].filter(Boolean).join(', ')))+row('Type',escapeHtml(l.projectType))
     +row('Size',escapeHtml([l.units?l.units+' units':'',l.floors].filter(Boolean).join(' · ')))+row('Score',l.leadScore?escapeHtml(l.leadScore)+' / 5':'')
     +(l.aiSummary?row('✨ AI note',escapeHtml(l.aiSummary)):'')
-    +(l.details?`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--gray);font-size:12px">RERA project description</summary><div style="font-size:12px;color:#374151;margin-top:6px">${escapeHtml(l.details)}</div></details>`:'')
+    // v4.82: satellite leads carry a before / midway / latest image strip, stored beside the app as sat-chips/<lead id>.png. Hidden if the file is missing.
+    +(sat?`<div style="margin-top:10px"><img src="sat-chips/${encodeURIComponent(l.id)}.png" alt="Satellite images of this site at three dates" style="width:100%;display:block;border-radius:8px;image-rendering:pixelated" onerror="this.parentElement.style.display='none'"><div style="display:flex;font-size:11px;color:var(--gray);margin-top:4px;text-align:center"><div style="flex:1">Before</div><div style="flex:1">Midway</div><div style="flex:1">Latest</div></div><div style="font-size:11px;color:var(--gray);margin-top:2px">Each frame is about 300 m across. The yellow outline is the site.</div></div>`:'')
+    +(l.details?`<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--gray);font-size:12px">${sat?'How this site was spotted':'RERA project description'}</summary><div style="font-size:12px;color:#374151;margin-top:6px">${escapeHtml(l.details)}</div></details>`:'')
     +(l.updatedBy?`<div class="entry-sub" style="margin-top:8px">Last updated by ${escapeHtml(l.updatedBy)} on ${fmtDate(l.updatedAt)}</div>`:'');
   const link=(href,label)=>`<a class="btn-sm btn-blue" style="text-decoration:none;display:inline-block" href="${escapeHtml(href)}" target="_blank" rel="noopener">${label}</a>`;
   const links=[];
   if(l.mapUrl) links.push(link(l.mapUrl,'🗺️ Map'));
   if(l.projectUrl) links.push(link(l.projectUrl,'📄 RERA project'));
   if(l.promoterUrl) links.push(link(l.promoterUrl,'🏗️ Promoter'));
-  if(l.promoter||l.projectName) links.push(link('https://www.google.com/search?q='+encodeURIComponent([l.promoter,l.projectName,l.district].filter(Boolean).join(' ')),'🔍 Search'));
+  if(!sat && (l.promoter||l.projectName)) links.push(link('https://www.google.com/search?q='+encodeURIComponent([l.promoter,l.projectName,l.district].filter(Boolean).join(' ')),'🔍 Search'));
   document.getElementById('lead-m-links').innerHTML=links.join('');
   sv('lead-m-status',l.status||'New'); sv('lead-m-assigned',l.assignedTo||''); sv('lead-m-notes',l.notes||'');
   document.getElementById('lead-m-alert').innerHTML='';
@@ -3733,7 +3744,7 @@ function exportLeads(){
   const st=gv('leads-state'), ds=gv('leads-district');
   const rows=_leads.filter(l=>(!st||l.state===st)&&(!ds||l.district===ds));
   if(!rows.length){ showToast('Nothing to export'); return; }
-  const cols=['state','regNo','projectName','promoter','projectType','units','floors','locality','district','completionDate','leadScore','status','assignedTo','notes','mapUrl','projectUrl','promoterUrl','aiSummary'];
+  const cols=['state','regNo','projectName','promoter','projectType','units','floors','locality','district','completionDate','leadScore','status','assignedTo','notes','mapUrl','projectUrl','promoterUrl','aiSummary','source'];
   exportToExcel([cols, ...rows.map(l=>cols.map(c=>l[c]||''))], `RERA_Leads_${st||'ALL'}_${new Date().toISOString().slice(0,10)}.csv`);
 }
 
@@ -4153,7 +4164,7 @@ async function _repLoadData(dates) {
   const map = {};   // pid -> {p, att:{date:status}, attTime:{date:check-in time}, actDates:Set, one counter per report column}
   people.forEach(p=>{ map[String(p.id)] = {p, att:{}, attTime:{}, actDates:new Set(), dealerKeySet:new Set(), uniqueDealers:0, repeatVisits:0, newSites:0, existingSites:0, updates:0,
     dealer:0, contractor:0, influencer:0, workAlong:0, office:0, other:0, converted:0, convValue:0, convNoInvoice:0,
-    orderVol:0, orderDealers:{}}; });   // v4.81: litres and dealer codes from the Order Details lines of the conversions in range
+    orderVol:0, orderDealers:{}, sampled:0, dealerOrders:{}}; });   // v4.81: litres and dealer codes from the Order Details lines of the conversions in range
   // Name lookups, used only when a record's ids match nobody. SKIP blank names: a nameless person
   // would otherwise become the catch-all for every record whose name fields are blank (the "6031
   // visits on a nameless row" bug). byName is keyed by LEVEL so that people who share a name across
@@ -4186,6 +4197,8 @@ async function _repLoadData(dates) {
         map[pid].actDates.add(cd);
       }
       else if (ud && dateSet.has(ud)) { map[pid].updates++; map[pid].actDates.add(ud); }
+      // v4.83: sites sampled in range — one per entry whose Sample Date falls inside it (ISC conversions by dealer report).
+      if (dateSet.has(String(e.sampleDate||'').slice(0,10))) map[pid].sampled++;
       // Converted in range: entry is marked Site Converted AND its conversion date
       // (falling back to last-updated, then created date) falls inside the range. Credited to the ISC only.
       if (siteStatusKey(e.status)==='Confirmed') {
@@ -4207,6 +4220,14 @@ async function _repLoadData(dates) {
             if (!vol && !code) return;
             map[pid].orderVol += vol;
             map[pid].orderDealers[code||'—'] = (map[pid].orderDealers[code||'—']||0) + vol;
+          });
+          // v4.83: the same Order Details lines kept per dealer code with litres AND value, for the ISC
+          // conversions by dealer report; a line with no dealer code is kept under '—'.
+          (Array.isArray(od) ? od : []).forEach(o=>{
+            const vol = Number(o.vol)||0, val = Number(o.val)||0, code = String(o.dealer||'').trim() || '—';
+            if (!vol && !val) return;
+            const g = map[pid].dealerOrders[code] || (map[pid].dealerOrders[code] = {vol:0, val:0});
+            g.vol += vol; g.val += val;
           });
         }
       }
@@ -4345,7 +4366,7 @@ async function _repOrgChain() {
   const nm = (rec, fallback) => String((rec && rec.name) || fallback || '').trim();
   const liveRsms = rsms.filter(r=>!headZoneOf(r) && String(r.status||'')!=='Vacant' && String(r.status||'Active')!=='Inactive' && regionKey(r.region));
   const regionRsm = p => liveRsms.find(r=>regionKey(r.region)===regionKey(p.region)) || null;
-  return p => {
+  const chain = p => {
     const role = p._role;
     if (role!=='ISC' && role!=='ST' && role!=='BDO' && role!=='ASM') return ['', '', ''];
     let stBdo = '', asm = null, asmName = '';
@@ -4366,6 +4387,9 @@ async function _repOrgChain() {
     if (!rsm && !(asm && asm.rsmId) && role!=='ASM') rsm = regionRsm(p);
     return [stBdo, asmName, nm(rsm, asm && asm.rsmName)];
   };
+  // v4.83: an ISC's ST and BDO as two separate names, for reports that give each its own column.
+  chain.stAndBdo = p => [nm(p.stId ? stById[String(p.stId)] : null, p.stName), nm(p.bdoId ? bdoById[String(p.bdoId)] : null, p.bdoName)];
+  return chain;
 }
 
 // Builds whichever report type is selected (ghost/attendance/activity) over the chosen date range, using the data _repLoadData() assembled, and renders it as a table with summary stat cards.
@@ -4589,6 +4613,47 @@ async function runReport() {
         + `</div>`
         + (noInvoice ? `<div class="alert alert-info" style="margin-bottom:12px">📦 Conv. value is the Order Details total of each converted site (DPL value). ${noInvoice} conversion${noInvoice>1?'s':''} in this range ${noInvoice>1?'have':'has'} no order value and ${noInvoice>1?'are':'is'} counted at ₹0 — open the entry and fill Material and Vol (L) in Order Details to include it.</div>` : '')
         + _repTable(H, dispRows);
+    }
+
+    else if (type==='iscdealers') {
+      // v4.83: ISCs only, one row each. Site visits, sites sampled and conversions in the range, then the
+      // dealers the converted sites were ordered through — from the Order Details lines of those sites,
+      // biggest value first, each with its litres and value. Only the top MAXD dealers get columns; an ISC
+      // with more is counted in the note above the table, and the dealer values then add up to less than
+      // Conversion value. Same roster rule as the other reports (_repPersonDays).
+      const MAXD = 6;
+      const r2 = n => Math.round(n*100)/100;
+      const rows = []; let over = 0;
+      persons.forEach(x=>{
+        if (x.p._role!=='ISC' || !_repPersonDays(x.p, dates)) return;
+        const dl = Object.entries(x.dealerOrders).sort((a,b)=>b[1].val-a[1].val || b[1].vol-a[1].vol || a[0].localeCompare(b[0]));
+        if (dl.length > MAXD) over++;
+        const dcells = [];
+        for (let i=0;i<MAXD;i++) { const d = dl[i]; dcells.push(d ? d[0] : '', d ? r2(d[1].vol) : '', d ? Math.round(d[1].val) : ''); }
+        const [asmName, rsmName] = chain(x.p).slice(1);
+        rows.push([String(x.p.empNo||x.p.username||''), x.p.name||'', x.p._role, ...chain.stAndBdo(x.p), asmName, rsmName, x.p.region||'',
+          x.newSites, x.existingSites, x.sampled, x.converted, Math.round(x.convValue), ...dcells]);
+      });
+      const H = ['Emp ID','Name','Role','ST','BDO','ASM','RSM','Region','New site visits','Existing site visits','Samples','Converted sites','Conversion value'];
+      for (let i=1;i<=MAXD;i++) H.push('Dealer code '+i, 'Dealer '+i+' vol (L)', 'Dealer '+i+' value');
+      const at = name => H.indexOf(name), CV = at('Conversion value');
+      rows.sort((a,b)=>b[CV]-a[CV] || b[at('Converted sites')]-a[at('Converted sites')] || String(a[1]).localeCompare(String(b[1])));
+      const tot = name => rows.reduce((s,r)=>s+(Number(r[at(name)])||0),0);
+      const inr = n => '₹'+Number(n||0).toLocaleString('en-IN');
+      const isVal = i => i===CV || (i>CV && (i-CV)%3===0);
+      const dispRows = rows.map(r=>r.map((c,i)=>isVal(i) ? (c==='' ? '' : c ? inr(c) : '—') : escapeHtml(String(c))));
+      const card=(label,val,cls='')=>`<div class="stat-card ${cls}"><div class="stat-value">${val}</div><div class="stat-label">${label}</div></div>`;
+      html = `<div class="stats-row">`
+        + card('ISCs', rows.length)
+        + card('New site visits', tot('New site visits'), 'green')
+        + card('Existing site visits', tot('Existing site visits'))
+        + card('Samples', tot('Samples'))
+        + card('Converted sites', tot('Converted sites'), 'green')
+        + `<div class="stat-card green"><div class="stat-value" style="font-size:18px">${inr(tot('Conversion value'))}</div><div class="stat-label">Conversion value (from orders)</div></div>`
+        + `</div>`
+        + (over ? `<div class="alert alert-info" style="margin-bottom:12px">📦 ${over} ISC${over>1?'s':''} ordered through more than ${MAXD} dealers in this range. Only the ${MAXD} biggest by value are listed, so those dealer values add up to less than the Conversion value.</div>` : '')
+        + _repTable(H, dispRows);
+      _repRows = rows;   // the export keeps plain numbers, not the ₹-formatted cells
     }
 
     document.getElementById('rep-result').innerHTML = html;
