@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.90</div>
+        <div class="auth-tagline">FIELD ONE · v4.91</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -580,6 +580,9 @@
       <div class="stat-card green"><div class="stat-value" id="stat-confirmed">0</div><div class="stat-label">Converted</div></div>
       <div class="stat-card red"><div class="stat-value" id="stat-notconverted">0</div><div class="stat-label">Not Converted</div></div>
     </div>
+    <!-- v4.91: find a site by customer name (also matches site name, address and the 6-character ref) -->
+    <input type="search" class="form-input" id="my-search" placeholder="🔍 Search customer or site name" oninput="paintMyEntries()" autocomplete="off" style="margin-bottom:4px">
+    <div id="my-search-note" style="font-size:12px;color:var(--gray);margin-bottom:8px;min-height:0"></div>
     <div class="filter-row">
       <button class="filter-btn active" onclick="filterEntries('all',this)">All</button>
       <button class="filter-btn" onclick="filterEntries('Pending',this)">⏳ Pending</button>
@@ -589,7 +592,7 @@
     <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
       <input type="date" class="form-input" id="my-date-from" style="flex:1;min-width:130px;font-size:12px" onchange="renderMyEntries()" placeholder="From">
       <input type="date" class="form-input" id="my-date-to" style="flex:1;min-width:130px;font-size:12px" onchange="renderMyEntries()" placeholder="To">
-      <button onclick="document.getElementById('my-date-from').value='';document.getElementById('my-date-to').value='';renderMyEntries();" style="padding:8px 10px;background:white;border:1.5px solid var(--border);border-radius:8px;font-size:11px;cursor:pointer;white-space:nowrap">✕ Clear</button>
+      <button onclick="document.getElementById('my-date-from').value='';document.getElementById('my-date-to').value='';document.getElementById('my-search').value='';renderMyEntries();" style="padding:8px 10px;background:white;border:1.5px solid var(--border);border-radius:8px;font-size:11px;cursor:pointer;white-space:nowrap">✕ Clear</button>
     </div>
     <div id="offline-banner" style="display:none;background:#fef3c7;border:1.5px solid #fcd34d;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:10px">
       <span>📴 <strong id="offline-count">0</strong> entries saved offline</span>
@@ -5432,7 +5435,9 @@ function siteStatusCounts(entries) {
 let _myEntriesCache=[], _allEntriesCache=[];
 
 // Populates the ISC's own "My Sites" tab: their entries only, with stat counters, the offline-queue banner, status filter, and date range.
-async function renderMyEntries(filter='all') {
+let _myStatusFilter='all';   // v4.91: the status pill in force, remembered so a date change or a search keeps it
+async function renderMyEntries(filter) {
+  if (filter) _myStatusFilter=filter;
   setLoading(true,'Loading...');
   try {
     const all = await DATA_getEntries();
@@ -5448,17 +5453,35 @@ async function renderMyEntries(filter='all') {
     const banner = document.getElementById('offline-banner');
     if (offlineQ.length && banner) { document.getElementById('offline-count').textContent=offlineQ.length; banner.style.display='flex'; }
     else if (banner) banner.style.display='none';
-    let shown = _myEntriesCache.filter(e=>matchesSiteStatus(e.status, filter));
-    // Date filter
-    const df=document.getElementById('my-date-from')?.value;
-    const dt=document.getElementById('my-date-to')?.value;
-    if (df) shown=shown.filter(e=>e.createdAt&&e.createdAt.slice(0,10)>=df);
-    if (dt) shown=shown.filter(e=>e.createdAt&&e.createdAt.slice(0,10)<=dt);
-    const el=document.getElementById('entries-list');
-    if (!shown.length){el.innerHTML=emptyState('🏗️','No entries found','Try adjusting filters or tap + to log a site visit');return;}
-    el.innerHTML=shown.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(entryCard).join('');
+    paintMyEntries();
   } catch(e){showToast('⚠️ Could not load entries');}
   finally{setLoading(false);}
+}
+
+// v4.91: draws the My Sites list from the entries already loaded, applying the status pill, the date range and
+// the search box together. The search box calls this on every keystroke, so it never goes back to the server.
+// A site matches when every word typed is found in its customer name, site name, address or 6-character ref.
+function paintMyEntries() {
+  let shown = _myEntriesCache.filter(e=>matchesSiteStatus(e.status, _myStatusFilter));
+  // Date filter
+  const df=document.getElementById('my-date-from')?.value;
+  const dt=document.getElementById('my-date-to')?.value;
+  if (df) shown=shown.filter(e=>e.createdAt&&e.createdAt.slice(0,10)>=df);
+  if (dt) shown=shown.filter(e=>e.createdAt&&e.createdAt.slice(0,10)<=dt);
+  // Search
+  const q=(document.getElementById('my-search')?.value||'').trim().toLowerCase();
+  const note=document.getElementById('my-search-note');
+  if (q) {
+    const words=q.split(/\s+/), inScope=shown.length;
+    shown=shown.filter(e=>{
+      const hay=[e.customer,e.siteName,e.address,String(e.id).slice(-6)].join(' ').toLowerCase();
+      return words.every(w=>hay.includes(w));
+    });
+    if (note) note.textContent=`${shown.length} of ${inScope} site${inScope===1?'':'s'} match`;
+  } else if (note) note.textContent='';
+  const el=document.getElementById('entries-list');
+  if (!shown.length){el.innerHTML=q?emptyState('🔍','No sites match your search','Check the spelling, or clear the status and date filters'):emptyState('🏗️','No entries found','Try adjusting filters or tap + to log a site visit');return;}
+  el.innerHTML=shown.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(entryCard).join('');
 }
 
 // Populates the "All Sites" tab. For an ASM this is scoped to their current team (looked up live from the Users sheet, not the possibly-stale asmId stamped on old entries); everyone else sees every entry.
