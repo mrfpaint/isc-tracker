@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.91</div>
+        <div class="auth-tagline">FIELD ONE · v4.92</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -777,6 +777,7 @@
       <input type="date" class="form-input" id="act-date-from" style="flex:1;min-width:130px;font-size:12px" onchange="renderMyActivity()">
       <input type="date" class="form-input" id="act-date-to" style="flex:1;min-width:130px;font-size:12px" onchange="renderMyActivity()">
       <button onclick="document.getElementById('act-date-from').value='';document.getElementById('act-date-to').value='';renderMyActivity();" style="padding:8px 10px;background:white;border:1.5px solid var(--border);border-radius:8px;font-size:11px;cursor:pointer;white-space:nowrap">✕ Clear</button>
+      <button onclick="exportMyActivity()" style="padding:8px 12px;background:white;border:1.5px solid var(--border);border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;color:var(--dark);font-family:'DM Sans',sans-serif">⬇ Export Excel</button>
     </div>
     <div id="myactivity-list"></div>
   </div>
@@ -5311,6 +5312,58 @@ async function saveActivityOffice() {
   finally { setLoading(false); }
 }
 
+// v4.92: the rows on the My Activity list (type filter and date range applied), kept for the Excel export.
+let _myActivityShown = [];
+
+// v4.92: Excel download of the user's own activity log, datewise. One row per logged activity, and a
+// "No activity logged" row for every day in the range with none, so idle days stay visible in the sheet.
+// Uses the same rows as the list on screen. The range is the From / To dates; if one is blank it is
+// filled from the earliest logged date, and To defaults to today (or the latest logged date if later).
+function exportMyActivity() {
+  const rows = _myActivityShown || [];
+  const df = gv('act-date-from'), dt = gv('act-date-to');
+  if (!rows.length && !df && !dt) return showToast('⚠️ No activity to export');
+  const logged = rows.map(a=>String(a.visitDate||'')).filter(Boolean).sort();
+  const from = df || logged[0] || todayStr();
+  const latest = logged[logged.length-1] || '';
+  const to = dt || (latest > todayStr() ? latest : todayStr());
+  if (from > to) return showToast('⚠️ "From" date must be before "To" date');
+
+  const roleLabel = currentUser.role==='isc' ? 'ISC' : currentUser.role==='asm' ? 'ASM' : currentUser.role==='rsm' ? (currentUser.empRole||'RSM') : (currentUser.empRole||(currentUser.isST?'ST':'BDO'));
+  const dayName = ds => { try { return new Date(ds+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short'}); } catch(e){ return ''; } };
+  const headers = ['Date','Day','Employee','Role','Region','Emp No','Activity type','Name','Firm / Customer','Code','Mobile',
+                   'Address','Sub-type / Build type','Stage','Site value (₹)','New party','Purpose / Remarks','Location','Logged at'];
+  const byDate = {};
+  rows.forEach(a=>{ const k = String(a.visitDate||''); if (!byDate[k]) byDate[k] = []; byDate[k].push(a); });
+
+  const out = [];
+  _repDates(from, to).forEach(d=>{
+    const base = [d, dayName(d), currentUser.name||'', roleLabel, currentUser.region||'', currentUser.id||''];
+    const list = (byDate[d]||[]).sort((x,y)=>String(x.createdAt||'').localeCompare(String(y.createdAt||'')));
+    if (!list.length) { out.push([...base, 'No activity logged', ...Array(headers.length - base.length - 1).fill('')]); return; }
+    list.forEach(a=>{
+      const t = a.activityType||'';
+      const isSite = t==='Site', isJoint = t==='Work Along', isOffice = t==='Office';
+      const name  = isSite ? (a.siteName||'') : isJoint ? (a.withName||'') : isOffice ? 'Office work' : (a.partyName||'');
+      const firm  = isSite ? (a.custName||'') : isOffice || isJoint ? '' : (a.partyFirm||'');
+      const code  = isSite || isJoint || isOffice ? '' : (a.partyCode||'');
+      const mob   = isSite || isJoint || isOffice ? '' : (a.partyMobile||'');
+      const addr  = isSite ? (a.address||'') : '';
+      const sub   = isSite ? (a.buildType||'') : isJoint ? (a.withRole||'')
+                  : isOffice ? '' : [a.partySubType, a.partyMachineType].filter(Boolean).join(' / ');
+      const stage = isSite ? (a.siteStage||'') : '';
+      const value = isSite && a.siteValue ? Number(a.siteValue) : '';
+      const purpose = [a.purpose, a.remarks].filter(Boolean).join(' — ');
+      out.push([...base, t, name, firm, code, mob, addr, sub, stage, value, a.isNewParty||'', purpose, a.gps||'', a.createdAt||'']);
+    });
+  });
+
+  const safe = String(currentUser.name||'employee').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'employee';
+  exportToExcel([headers, ...out], from===to
+    ? `MRF_MyActivity_${safe}_${from}.csv`
+    : `MRF_MyActivity_${safe}_${from}_to_${to}.csv`);
+}
+
 let _myActivityFilter = 'all';
 function filterMyActivity(f, el) {
   document.querySelectorAll('#tab-myactivity .filter-btn').forEach(b=>b.classList.remove('active'));
@@ -5356,6 +5409,7 @@ async function renderMyActivity() {
     const df = gv('act-date-from'), dt = gv('act-date-to');
     if (df) shown = shown.filter(a=>a.visitDate && a.visitDate>=df);
     if (dt) shown = shown.filter(a=>a.visitDate && a.visitDate<=dt);
+    _myActivityShown = shown;   // v4.92: what the list shows, for the Excel export
     if (!shown.length) { el.innerHTML = emptyState('📋','No activity yet', isIsc ? 'Tap + to log a dealer, influencer, contractor or office visit. Site visits are under My Sites.' : 'Tap + to log a visit'); return; }
 
     shown.sort((a,b)=>String(b.visitDate||'').localeCompare(String(a.visitDate||'')) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
