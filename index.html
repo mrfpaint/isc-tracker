@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.95</div>
+        <div class="auth-tagline">FIELD ONE · v4.96</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -3685,7 +3685,7 @@ function launchApp() {
 function buildNav() {
   const nav = document.getElementById('bottom-nav');
   if (currentUser.role==='isc') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.role==='asm') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
   } else if (currentUser.role==='bdo') {
@@ -5565,8 +5565,8 @@ async function renderMyActivity() {
 
 // ══════════════════════════════════════════════
 //  EXPENSES (v4.95)
-//  One claim per person per day, saved to the Expenses sheet. Whoever travels (ISC, ST/SE, BDO/BDE, ASM,
-//  RSM and the heads) files it under "My Claims"; ASM / RSM / Admin decide it under "Approvals", each
+//  One claim per person per day, saved to the Expenses sheet. Whoever travels (ST/SE, BDO/BDE, ASM,
+//  RSM and the heads — not ISCs, who have no Expenses tab since v4.96) files it under "My Claims"; ASM / RSM / Admin decide it under "Approvals", each
 //  for the people they already see on the Activity tab (loadActivityPeople), never for themselves.
 //
 //  SYSTEM KM — the check on the km a person claims. The app already stores a GPS point when attendance
@@ -5606,7 +5606,7 @@ let _expFormTrail = null;   // the day's GPS trail for the date in the form
 let _expBills = [], _expBillBusy = 0;
 let _expDetail = null;      // the claim open in the detail view
 
-const expCanClaim   = () => !!currentUser && !currentUser.viewOnly && ['isc','bdo','asm','rsm'].includes(currentUser.role);
+const expCanClaim   = () => !!currentUser && !currentUser.viewOnly && ['bdo','asm','rsm'].includes(currentUser.role);   // v4.96: ISCs do not file expenses
 const expCanSeeTeam = () => !!currentUser && ['asm','rsm','admin'].includes(currentUser.role);
 const expCanDecide  = () => expCanSeeTeam() && !currentUser.viewOnly;
 const expNum = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? Math.round(n*100)/100 : 0; };
