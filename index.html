@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.97</div>
+        <div class="auth-tagline">FIELD ONE · v4.98</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -649,6 +649,7 @@
         <button onclick="markSelfAttendance('Leave')"style="flex:1;padding:10px;background:#f59e0b;color:white;border:none;border-radius:10px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:14px;white-space:nowrap">🏖️ Leave</button>
       </div>
       <div id="satt-marked-info" style="display:none;font-size:12px;color:rgba(255,255,255,.7);margin-top:8px"></div>
+      <button id="satt-close-day" onclick="expGoCloseDay()" style="display:none;width:100%;margin-top:10px;padding:10px;background:var(--red);color:white;border:none;border-radius:10px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:14px">🏁 Close Day (expenses)</button>
       <!-- Monthly stats + history — same module ISCs get, adapted into the manager card -->
       <div id="satt-month" style="display:none;margin-top:14px;border-top:1px solid rgba(255,255,255,.15);padding-top:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -1304,10 +1305,10 @@
       <div class="stat-card green"><div class="stat-value" id="exp-stat-2">0</div><div class="stat-label" id="exp-stat-l2">Approved</div></div>
       <div class="stat-card gold"><div class="stat-value" id="exp-stat-3">0</div><div class="stat-label" id="exp-stat-l3">Pending</div></div>
     </div>
+    <div id="exp-today" style="display:none"></div>
     <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
       <input type="month" class="form-input" id="exp-month" style="flex:1;min-width:140px;font-size:12px" onchange="renderExpenses(true)">
       <input type="text" class="form-input" id="exp-search" placeholder="🔍 Search name..." oninput="renderExpenses(true)" style="flex:1.4;min-width:150px;font-size:13px;display:none">
-      <button id="exp-new-btn" onclick="openExpenseForm()" style="padding:9px 14px;background:var(--red);color:white;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:'DM Sans',sans-serif">+ New claim</button>
       <button onclick="exportExpenses()" style="padding:8px 12px;background:white;border:1.5px solid var(--border);border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;color:var(--dark);font-family:'DM Sans',sans-serif">⬇ Export Excel</button>
     </div>
     <div class="filter-row" id="exp-status-row">
@@ -1913,9 +1914,9 @@
   <div class="modal" style="max-height:90vh;overflow-y:auto">
     <div class="modal-handle"></div>
     <div class="modal-title" id="exp-form-title">New Expense Claim</div>
-    <div class="modal-subtitle">One claim per day — travel, allowance and bills for that day</div>
+    <div class="modal-subtitle">Km and allowance are worked out for you — add fares, lodging and bills here</div>
 
-    <div class="form-group"><label class="form-label">Date *</label><input type="date" class="form-input" id="exp-date" onchange="expDateChanged()"></div>
+    <div class="form-group"><label class="form-label">Date *</label><input type="date" class="form-input" id="exp-date" disabled></div>
     <div id="exp-sys-box" style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#1e3a8a"></div>
 
     <div class="form-row">
@@ -1928,13 +1929,13 @@
           <option value="No travel">No travel</option>
         </select>
       </div>
-      <div class="form-group"><label class="form-label">Km travelled</label><input type="number" class="form-input" id="exp-km" min="0" step="0.1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">Km (system)</label><input type="number" class="form-input" id="exp-km" disabled placeholder="0" style="background:#f3f4f6"></div>
     </div>
     <div id="exp-km-line" style="font-size:12px;color:var(--gray);margin:-6px 0 14px"></div>
 
     <div class="form-row">
       <div class="form-group"><label class="form-label">Fare (₹)</label><input type="number" class="form-input" id="exp-fare" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="Bus / train / auto / toll"></div>
-      <div class="form-group"><label class="form-label">Daily allowance (₹)</label><input type="number" class="form-input" id="exp-da" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">Food allowance (₹)</label><input type="number" class="form-input" id="exp-da" disabled placeholder="0" style="background:#f3f4f6"></div>
     </div>
     <div class="form-row">
       <div class="form-group"><label class="form-label">Lodging (₹)</label><input type="number" class="form-input" id="exp-lodging" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
@@ -1956,7 +1957,31 @@
     </div>
     <div style="display:flex;gap:10px">
       <button class="btn-secondary" style="flex:1" onclick="closeModal('modal-expense')">Cancel</button>
-      <button class="btn-primary" style="flex:2" onclick="saveExpense()">Submit Claim</button>
+      <button class="btn-primary" style="flex:2" onclick="saveExpense()">Save Claim</button>
+    </div>
+  </div>
+</div>
+
+<!-- v4.98: Close Day — ends the expense day: one last GPS point, the vehicle used, and the claim is created. -->
+<div class="modal-overlay" id="modal-expense-close">
+  <div class="modal" style="max-height:90vh;overflow-y:auto">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Close Day</div>
+    <div class="modal-subtitle">Ends today's expense day and creates the claim from the system km</div>
+    <div id="exp-close-box" style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#1e3a8a"></div>
+    <div class="form-group"><label class="form-label">Travelled today by *</label>
+      <select class="form-select" id="exp-close-vehicle">
+        <option value="Two-wheeler">Own two-wheeler</option>
+        <option value="Petrol car">Own car — petrol</option>
+        <option value="Diesel car">Own car — diesel</option>
+        <option value="Public transport">Bus / train / auto / taxi</option>
+        <option value="No travel">No travel</option>
+      </select>
+    </div>
+    <div style="font-size:12px;color:var(--gray);margin-bottom:14px">Your location now is taken as the last point of the day. Close the day where you finish — a visit logged after this is not expected. Fares, lodging and bills can be added to the claim afterwards.</div>
+    <div style="display:flex;gap:10px">
+      <button class="btn-secondary" style="flex:1" onclick="closeModal('modal-expense-close')">Not yet</button>
+      <button class="btn-primary" style="flex:2" onclick="confirmCloseDay()">🏁 Close Day</button>
     </div>
   </div>
 </div>
@@ -3668,7 +3693,8 @@ function launchApp() {
   // Per-login caches — without this the Activity tab keeps showing the PREVIOUS account's people
   // list (it only ever loads when empty), which now matters more since managers appear in it too.
   _actPeople = []; _actSelected = null; _actExport = null; _headRsmIds = null;
-  _expPeople = null; _expAll = []; _expShown = []; _expView = 'mine'; _expStatus = 'all';   // v4.95
+  _expPeople = null; _expAll = []; _expShown = []; _expView = 'mine'; _expStatus = 'all'; _expToday = null; _expFormRow = null;   // v4.95
+  expLaunchCheck();   // v4.98: close any past day this person left open
   autoSyncAttendanceQueue();
   showScreen('screen-app');
   document.getElementById('header-user-badge').textContent = currentUser.name||currentUser.username;
@@ -5577,7 +5603,14 @@ async function renderMyActivity() {
 //  RSM and the heads — not ISCs, who have no Expenses tab since v4.96) files it under "My Claims"; ASM / RSM / Admin decide it under "Approvals", each
 //  for the people they already see on the Activity tab (loadActivityPeople), never for themselves.
 //
-//  SYSTEM KM — the check on the km a person claims. The app already stores a GPS point when attendance
+//  v4.98 — FULLY AUTOMATIC. Nobody types a claim any more. The expense day OPENS when attendance is marked
+//  Present / Half Day and ENDS when the person taps Close Day (which takes one more GPS point). Closing
+//  creates the claim by itself: km = the system km (it cannot be edited), km amount = km × the rate of the
+//  vehicle picked at closing, plus the fixed food allowance. The person may then add fares, lodging, other
+//  amounts and bills until it is approved. A day that was never closed is closed for them the next time the
+//  app is opened, ending at the last visit and flagged for the approver (expAutoCloseDays).
+//
+//  SYSTEM KM — the app already stores a GPS point when attendance
 //  is marked and when each visit is logged, so the day's points are joined in time order (attendance →
 //  visit 1 → visit 2 → …, then back to the first point) and the straight-line legs are added up and
 //  multiplied by EXP_ROAD_FACTOR, because roads are longer than straight lines. A visit keyed in on a
@@ -5589,7 +5622,11 @@ async function renderMyActivity() {
 // ══════════════════════════════════════════════
 const EXP_KM_RATE = {'Two-wheeler':4.05, 'Petrol car':11.95, 'Diesel car':8.70, 'Public transport':0, 'No travel':0};   // ₹ per km, own vehicle only (rates given 2026-12-17)
 const EXP_ROAD_FACTOR = 1.3;        // road distance ≈ straight-line distance × this
-const EXP_RETURN_LEG = true;        // count the trip back from the last visit to the day's first point
+const EXP_RETURN_LEG = false;       // v4.98: off — the route now ends where the person taps Close Day, so the trip home is already in it
+// v4.98: FOOD allowance in ₹ (the only allowance — there is no separate daily allowance; figures given 2026-12-17; RSM not given yet), added to every closed day by role (Half Day gets half). SE counts as ST, BDE as BDO,
+// BDM as ASM, and SH / NH / NSH as RSM. 0 = no allowance is added.
+const EXP_DAILY_ALLOWANCE = {ST:160, BDO:160, ASM:200, RSM:0};
+const EXP_AUTO_FROM = '2026-12-18'; // first date the app creates claims by itself — attendance before this is left alone
 const EXP_KM_TOLERANCE_PCT = 20;    // claimed km may exceed system km by this much…
 const EXP_KM_TOLERANCE_MIN = 5;     // …or by this many km, whichever is larger, before the claim is flagged
 const EXP_MAX_SPEED_KMH = 90;       // two GPS points further apart than this speed allows are flagged
@@ -5597,11 +5634,12 @@ const EXP_BACKDATE_DAYS = 35;       // how far back a claim may be filed
 const EXPENSES_SHEET = 'Expenses';
 const EXPENSES_HEADERS = ['id','empId','empName','role','asmId','asmName','region','date','vehicle','claimedKm','systemKm','systemPoints','route',
   'kmRate','kmAmount','fare','allowance','lodging','other','otherDesc','total','billCount','billTotal','remarks','flags','status',
-  'approvedAmount','approverId','approverName','approverRemarks','decidedAt','createdAt','updatedAt'];   // keep under 40 columns (worker update range)
+  'approvedAmount','approverId','approverName','approverRemarks','decidedAt','createdAt','updatedAt',
+  'closedAt','closeGps','closeGpsRaw','autoClosed'];   // v4.98: how the day was closed. Keep under 40 columns (worker update range)
 const EXP_FLAG_TEXT = {
-  noatt:'Not marked present that day', novisit:'No visit logged that day', nogps:'Too few GPS points to check the km',
+  noatt:'Not marked present that day', novisit:'No visit logged that day', nogps:'Too few GPS points to work out the km',
   kmover:'Claimed km is above the system km', speed:'GPS points too far apart for the time between them',
-  late:'A visit was keyed in on a later day', gpsmiss:'Attendance or a visit was saved without GPS', nobill:'Lodging / other claimed with no bill', billshort:'Bills add up to less than lodging + other',
+  late:'A visit was keyed in on a later day', notclosed:'Day was not closed — route ends at the last visit', gpsmiss:'Attendance or a visit was saved without GPS', nobill:'Lodging / other claimed with no bill', billshort:'Bills add up to less than lodging + other',
 };
 
 let _expView = 'mine';      // 'mine' | 'team'
@@ -5627,7 +5665,12 @@ const expDayLabel = d => { try { return new Date(d+'T00:00:00').toLocaleDateStri
 // ── data layer ──
 async function DATA_getExpenses() {
   if (!isConfigured()) return LDB.arr('expenses');
-  try { const remote = await sheetsGet(EXPENSES_SHEET); LDB.set('expenses', cacheTrim(remote, 45, 400)); return remote; }
+  try {
+    const remote = await sheetsGet(EXPENSES_SHEET), me = String((currentUser && currentUser.id) || '');
+    // v4.98: the person's own claims always stay in the offline cache (expLaunchCheck reads them); the rest is trimmed
+    LDB.set('expenses', [...cacheTrim(remote.filter(r=>String(r.empId)!==me), 45, 300), ...cacheTrim(remote.filter(r=>String(r.empId)===me), 45, 100)]);
+    return remote;
+  }
   catch(e) { console.warn('Expenses fetch failed:', e.message); return LDB.arr('expenses'); }
 }
 // Makes sure the Expenses sheet exists with every column before the first claim is written (same
@@ -5691,7 +5734,7 @@ function expBuildTrail(stops, attStatus) {
     if (d > 5 && hrs > 0 && (d * EXP_ROAD_FACTOR) / hrs > EXP_MAX_SPEED_KMH) speed = true;
   }
   if (EXP_RETURN_LEG && pts.length > 1) straight += expHaversineKm(pts[pts.length-1].pt, pts[0].pt);
-  const visits = stops.filter(s=>!s.att).length;
+  const visits = stops.filter(s=>!s.att && !s.end).length;   // the Close Day stop is not a visit
   let route = stops.map(s=>s.label + (s.pt ? '' : s.late ? ' (keyed in later)' : ' (no GPS)')).join(' → ');
   if (route.length > 400) route = route.slice(0, 397) + '…';
   return {
@@ -5701,50 +5744,114 @@ function expBuildTrail(stops, attStatus) {
     missing: stops.filter(s=>!s.pt && !s.late).length,   // v4.97: saved on the day itself, but with no GPS point
   };
 }
-// Gathers one person's attendance and logged visits for one date. `who` = {id, name, isIsc, sheet}.
-async function expDayTrail(who, date) {
+// Loads everything the trail of ONE person needs, once — their attendance, visits and (ISC) site entries.
+// `who` = {id, name, isIsc, sheet}. Several days can then be worked out without reading the sheets again.
+async function expLoadDay(who) {
   const pid = String(who.id||''), nm = String(who.name||'').trim().toLowerCase();
+  const [att1, att2, visits, entries] = await Promise.all([
+    DATA_getAttendance().catch(()=>[]), DATA_getAttendanceAll().catch(()=>[]),
+    DATA_getVisitsBySheet(who.isIsc ? 'ISC_Visits' : (who.sheet || 'BDO_Visits')).catch(()=>[]),
+    who.isIsc ? DATA_getEntries().catch(()=>[]) : Promise.resolve([]),
+  ]);
+  return {
+    att: [...att1, ...att2].filter(a=>String(a.iscId||a.userId||a.empId||'')===pid),
+    visits: visits.filter(v=>v.id && (String(v.empId||'')===pid || (nm && String(v.empName||'').trim().toLowerCase()===nm))),
+    entries: entries.filter(e=>String(e.iscId||'')===pid),
+  };
+}
+// The trail of one date out of that data. `close` = {t (ms), gpsRaw} when the person closed the day by hand:
+// it becomes the last stop, so the trip to wherever they closed it (usually home) is part of the route.
+function expTrailOn(day, date, close) {
   const tOf = iso => { const t = Date.parse(iso); return isNaN(t) ? 0 : t; };
   const dayOf = iso => { const t = tOf(iso); return t ? localDateStr(new Date(t)) : ''; };
   const stops = [];
-  const [att1, att2] = await Promise.all([DATA_getAttendance().catch(()=>[]), DATA_getAttendanceAll().catch(()=>[])]);
-  const att = [...att1, ...att2].find(a=>String(a.iscId||a.userId||a.empId||'')===pid && String(a.date||'').slice(0,10)===date);
+  const att = day.att.find(a=>String(a.date||'').slice(0,10)===date);
   if (att && ['Present','Half Day'].includes(String(att.status||'')))
     stops.push({att:true, t:tOf(att.createdAt), label:'Attendance'+(att.checkInTime?' '+att.checkInTime:''), pt:expParseGps(att.gpsRaw), late:false});
   const addStop = (label, createdAt, gpsRaw) => {
     const late = dayOf(createdAt) !== date;
     stops.push({t:tOf(createdAt), label, pt: late ? null : expParseGps(gpsRaw), late});
   };
-  const visits = await DATA_getVisitsBySheet(who.isIsc ? 'ISC_Visits' : (who.sheet || 'BDO_Visits')).catch(()=>[]);
-  visits.filter(v=>v.id && (String(v.empId||'')===pid || (nm && String(v.empName||'').trim().toLowerCase()===nm)) && _actRecDate(v)===date)
-    .forEach(v=>{
-      const t = String(v.activityType||'Visit');
-      const name = t==='Office' ? '' : t==='Work Along' ? (v.withName||'') : t==='Site' ? (v.siteName||v.custName||'') : (v.partyFirm||v.partyName||'');
-      addStop(t + (name ? ': '+name : ''), v.createdAt, v.gpsRaw);
-    });
-  if (who.isIsc) {   // an ISC's site visits live in Entries
-    (await DATA_getEntries().catch(()=>[])).filter(e=>String(e.iscId||'')===pid && dayOf(e.createdAt)===date)
-      .forEach(e=>addStop('Site: '+(e.siteName||e.customer||'(unnamed)'), e.createdAt, e.gpsRaw));
-  }
-  return expBuildTrail(stops, att ? String(att.status||'') : '');
+  day.visits.filter(v=>_actRecDate(v)===date).forEach(v=>{
+    const t = String(v.activityType||'Visit');
+    const name = t==='Office' ? '' : t==='Work Along' ? (v.withName||'') : t==='Site' ? (v.siteName||v.custName||'') : (v.partyFirm||v.partyName||'');
+    addStop(t + (name ? ': '+name : ''), v.createdAt, v.gpsRaw);
+  });
+  day.entries.filter(e=>dayOf(e.createdAt)===date)   // an ISC's site visits live in Entries
+    .forEach(e=>addStop('Site: '+(e.siteName||e.customer||'(unnamed)'), e.createdAt, e.gpsRaw));
+  if (close && close.t)
+    stops.push({end:true, t:close.t, label:'Day closed '+_actTime(new Date(close.t).toISOString()), pt:expParseGps(close.gpsRaw), late:false});
+  const trail = expBuildTrail(stops, att ? String(att.status||'') : '');
+  trail.attAt = att ? String(att.checkInTime||'') : '';
+  return trail;
 }
-// The checks that put a ⚠️ on a claim. `c` = {vehicle, claimedKm, lodging, other, billCount, billTotal}.
+async function expDayTrail(who, date, close) { return expTrailOn(await expLoadDay(who), date, close); }
+// The Close Day stop saved on a claim, in the shape expTrailOn wants (null for a day that was auto-closed).
+const expCloseOf = r => (r && r.closedAt && Date.parse(r.closedAt)) ? {t:Date.parse(r.closedAt), gpsRaw:r.closeGpsRaw||''} : null;
+const expMe = () => ({id:currentUser.id, name:currentUser.name, isIsc:currentUser.role==='isc', sheet:activitySheetFor(currentUser)});
+
+// The checks that put a ⚠️ on a claim. `c` = {vehicle, claimedKm, lodging, other, billCount, billTotal, autoClosed}.
 function expComputeFlags(c, trail) {
   const f = [];
   if (!['Present','Half Day'].includes(trail.attStatus)) f.push('noatt');
   if (!trail.visits) f.push('novisit');
   const km = Number(c.claimedKm)||0;
-  if (km > 0 && EXP_KM_RATE[c.vehicle] > 0) {
+  if (EXP_KM_RATE[c.vehicle] > 0) {
     if (trail.points < 2) f.push('nogps');
+    // only a claim typed under v4.95 can be over — since v4.98 the km IS the system km
     else if (km - trail.km > Math.max(EXP_KM_TOLERANCE_MIN, trail.km * EXP_KM_TOLERANCE_PCT / 100)) f.push('kmover');
   }
   if (trail.speed) f.push('speed');
   if (trail.late) f.push('late');
+  if (String(c.autoClosed||'')==='Yes') f.push('notclosed');   // v4.98
   if (trail.missing) f.push('gpsmiss');   // v4.97
   const billable = (Number(c.lodging)||0) + (Number(c.other)||0);
   if (billable > 0 && !(Number(c.billCount) > 0)) f.push('nobill');
   else if (billable > 0 && (Number(c.billTotal)||0) < billable * 0.9) f.push('billshort');
   return f;
+}
+
+// ── v4.98: the automatic claim ──
+function expAllowanceFor(role, attStatus) {
+  const r = String(role||'').toUpperCase();
+  const key = r==='SE' ? 'ST' : r==='BDE' ? 'BDO' : (r==='BDM' || r==='ASE') ? 'ASM' : ['SH','NH','NSH'].includes(r) ? 'RSM' : r;
+  const amt = Number(EXP_DAILY_ALLOWANCE[key])||0;
+  return attStatus==='Present' ? amt : attStatus==='Half Day' ? Math.round(amt/2) : 0;
+}
+// One claim per person per date, so the id is built from both: two phones closing the same day write the
+// SAME row instead of two.
+const expClaimId = date => 'exp_'+String(currentUser.id||'').replace(/[^A-Za-z0-9]/g,'')+'_'+String(date).replace(/-/g,'');
+// Every figure the app works out by itself, from the day's trail. `extra` carries what the person added
+// (fare, lodging, other, bills) and whether the day was auto-closed.
+function expAutoFields(role, vehicle, trail, extra) {
+  const x = {fare:0, lodging:0, other:0, billCount:0, billTotal:0, autoClosed:'', ...extra};
+  const kmRate = EXP_KM_RATE[vehicle] || 0, claimedKm = kmRate ? trail.km : 0, kmAmount = Math.round(claimedKm * kmRate);
+  const allowance = expAllowanceFor(role, trail.attStatus);
+  const c = {vehicle, kmRate, claimedKm, kmAmount, allowance, fare:x.fare, lodging:x.lodging, other:x.other,
+    billCount:x.billCount, billTotal:x.billTotal, autoClosed:x.autoClosed,
+    total: Math.round((kmAmount + allowance + x.fare + x.lodging + x.other)*100)/100,
+    systemKm: trail.km, systemPoints: trail.points, route: trail.route};
+  c.flags = expComputeFlags(c, trail).join(',');
+  return c;
+}
+// `close` = {t, gps, gpsRaw} from Close Day, or null when the app closes a forgotten day itself.
+function expNewClaim(date, vehicle, trail, close) {
+  const now = new Date().toISOString(), role = baseActivityRow('').role;
+  return {
+    id: expClaimId(date), empId: currentUser.id||'', empName: currentUser.name||'', role,
+    asmId: currentUser.asmId||'', asmName: currentUser.asmName||'', region: currentUser.region||'', date,
+    ...expAutoFields(role, vehicle, trail, {autoClosed: close ? '' : 'Yes'}),
+    otherDesc: '', remarks: '', status: 'Pending', approvedAmount: '', approverId: '', approverName: '', approverRemarks: '', decidedAt: '',
+    createdAt: now, updatedAt: now,
+    closedAt: close ? new Date(close.t).toISOString() : '', closeGps: close ? (close.gps||'') : '', closeGpsRaw: close ? (close.gpsRaw||'') : '',
+  };
+}
+// The signed-in person's own claims, read from the server. THROWS when they cannot be read — creating a
+// claim on the strength of an empty cache could overwrite one that is already there.
+async function expFetchMineStrict() {
+  const me = String(currentUser.id||'');
+  const rows = isConfigured() ? await sheetsGet(EXPENSES_SHEET) : LDB.arr('expenses');
+  return rows.filter(r=>r.id && String(r.empId)===me);
 }
 // Who a claim belongs to, in the shape expDayTrail wants. The approver's people list gives the role;
 // the role written on the claim is the fallback.
@@ -5777,6 +5884,62 @@ async function renderExpensesTab() {
   await renderExpenses();
 }
 
+// v4.98: brings the signed-in person's own expense days up to date. Every past day (since EXP_AUTO_FROM)
+// on which they were Present / Half Day but have no claim was never closed — it is closed for them here,
+// ending at the last visit and flagged. Also returns today's state for the card at the top of My Claims.
+let _expSyncBusy = false;
+let _expToday = null;   // {date, trail, closed, made}
+async function expSyncMyDays() {
+  if (!expCanClaim()) return null;
+  if (_expSyncBusy) return _expToday;
+  _expSyncBusy = true;
+  try {
+    const today = todayStr(), back = new Date(); back.setDate(back.getDate()-EXP_BACKDATE_DAYS);
+    const from = localDateStr(back) > EXP_AUTO_FROM ? localDateStr(back) : EXP_AUTO_FROM;
+    const [day, mine] = await Promise.all([expLoadDay(expMe()), expFetchMineStrict()]);
+    const have = new Set(mine.map(r=>String(r.date||'')));
+    const last = mine.slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).pop();
+    const saved = LDB.get('exp_vehicle');
+    const vehicle = (last && EXP_KM_RATE[last.vehicle]!=null) ? last.vehicle : EXP_KM_RATE[saved]!=null ? saved : 'Two-wheeler';
+    const open = [...new Set(day.att.filter(a=>['Present','Half Day'].includes(String(a.status||''))).map(a=>String(a.date||'').slice(0,10)))]
+      .filter(d=>d>=from && d<today && !have.has(d)).sort();
+    let made = 0;
+    for (const d of open) { await DATA_addExpense(expNewClaim(d, vehicle, expTrailOn(day, d, null), null)); made++; }
+    _expToday = {date:today, trail:expTrailOn(day, today, null), closed:have.has(today), made, vehicle};
+    return _expToday;
+  } finally { _expSyncBusy = false; }
+}
+// At sign-in: a cheap look at what this phone already knows. Only if it shows a past day left open is the
+// full sync above run (it has to download the attendance table, so it is not done on every launch).
+function expLaunchCheck() {
+  try {
+    if (!expCanClaim() || !navigator.onLine) return;
+    const me = String(currentUser.id||''), today = todayStr();
+    const have = new Set(LDB.arr('expenses').filter(r=>String(r.empId)===me).map(r=>String(r.date||'')));
+    const open = LDB.arr('attendance').some(a=>String(a.iscId)===me && ['Present','Half Day'].includes(String(a.status||''))
+      && String(a.date||'')>=EXP_AUTO_FROM && String(a.date||'')<today && !have.has(String(a.date||'')));
+    if (!open) return;
+    setTimeout(()=>{
+      if (!currentUser || String(currentUser.id||'')!==me) return;
+      expSyncMyDays().then(t=>{ if (t && t.made) showToast(`🏁 ${t.made} day${t.made===1?' you did not close was':'s you did not close were'} closed for you — see Expenses`); }).catch(()=>{});
+    }, 6000);
+  } catch(e) {}
+}
+// The card at the top of My Claims: where today stands.
+function expTodayHtml(t) {
+  const box = (bg, bd, inner) => `<div style="background:${bg};border:1.5px solid ${bd};border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px">${inner}</div>`;
+  if (!t) return box('#f9fafb','var(--border)','Today\'s expense day could not be checked — pull the tab open again when you are online.');
+  if (t.closed) return box('#ecfdf5','#6ee7b7','<strong style="color:#065f46">🏁 Today is closed.</strong> The claim is in the list below — open it to add fares or bills.');
+  const tr = t.trail;
+  if (!['Present','Half Day'].includes(tr.attStatus))
+    return box('#f9fafb','var(--border)', tr.attStatus ? `Today is marked <strong>${escapeHtml(tr.attStatus)}</strong> — there is no expense day.`
+      : '<strong>Today has not started.</strong> Your expense day opens when you mark attendance as Present or Half Day.');
+  return box('#eff6ff','#bfdbfe', `<div style="color:#1e3a8a"><strong>🟢 Day open${tr.attAt?' since '+escapeHtml(tr.attAt):''}</strong> · ${tr.visits} visit${tr.visits===1?'':'s'} · system km so far <strong>${tr.points>1?expKm(tr.km)+' km':'—'}</strong></div>
+    ${tr.route ? `<div style="font-size:11px;margin-top:4px;color:#475569">${escapeHtml(tr.route)}</div>` : ''}
+    <button onclick="openCloseDay()" style="width:100%;margin-top:10px;padding:11px;background:var(--red);color:white;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif">🏁 Close Day</button>
+    <div style="font-size:11px;margin-top:6px;color:#475569">Close the day when you finish (at home, or wherever you stop). Your location is taken as the last point and the claim is created for you.</div>`);
+}
+
 // Draws the list for the current view / month / status. `noFetch` re-uses the rows already loaded
 // (typing in the search box, changing a filter) instead of reading the sheet again.
 async function renderExpenses(noFetch) {
@@ -5785,16 +5948,24 @@ async function renderExpenses(noFetch) {
   const team = _expView==='team', me = String(currentUser.id||'');
   document.getElementById('exp-view-mine').classList.toggle('active', !team);
   document.getElementById('exp-view-team').classList.toggle('active', team);
-  document.getElementById('exp-new-btn').style.display = !team && expCanClaim() ? '' : 'none';
   document.getElementById('exp-search').style.display = team ? '' : 'none';
   document.querySelectorAll('#exp-status-row .filter-btn').forEach(b=>b.classList.toggle('active', b.dataset.st===_expStatus));
   document.getElementById('exp-subtitle').textContent = team
-    ? (currentUser.role==='admin' ? 'Claims from everyone — km claimed against system km' : 'Claims from your team — km claimed against system km')
-    : `${currentUser.name||''} · your daily expense claims`;
+    ? (currentUser.role==='admin' ? 'Claims from everyone — created from system km' : 'Claims from your team — created from system km')
+    : `${currentUser.name||''} · a claim is created each time you close the day`;
   const bulk = document.getElementById('exp-bulk-row'); bulk.style.display = 'none';
+  const todayEl = document.getElementById('exp-today');
+  todayEl.style.display = !team && expCanClaim() ? '' : 'none';
 
   if (!noFetch) {
     el.innerHTML = `<div style="text-align:center;padding:16px;color:var(--gray);font-size:13px">⏳ Loading...</div>`;
+    if (!team && expCanClaim()) {
+      todayEl.innerHTML = '';
+      let t = null;
+      try { t = await expSyncMyDays(); } catch(e) { console.warn('Expense day sync failed:', e.message); }
+      todayEl.innerHTML = expTodayHtml(t);
+      if (t && t.made) showToast(`🏁 ${t.made} day${t.made===1?' you did not close was':'s you did not close were'} closed for you`);
+    }
     try {
       _expAll = (await DATA_getExpenses()).filter(r=>r.id);
       if (team && !_expPeople) _expPeople = await loadActivityPeople();
@@ -5835,26 +6006,30 @@ async function renderExpenses(noFetch) {
   }
   if (!rows.length) {
     el.innerHTML = team ? emptyState('💰','No claims here','Nothing matches this month and filter')
-                        : emptyState('💰','No expense claims yet','Tap "+ New claim" to file the day\'s expenses');
+                        : emptyState('💰','No expense claims yet','A claim is created by itself each time you close the day');
     return;
   }
   const badge = {Pending:'background:#fef3c7;color:#92400e', Approved:'background:#d1fae5;color:#065f46', Rejected:'background:#fee2e2;color:#991b1b'};
   el.innerHTML = rows.map((r,i)=>{
     const st = expStatusOf(r), flags = expFlags(r), km = Number(r.claimedKm)||0;
-    const parts = [km?`Km ${expRs(r.kmAmount)}`:'', Number(r.fare)?`Fare ${expRs(r.fare)}`:'', Number(r.allowance)?`DA ${expRs(r.allowance)}`:'',
+    const typed = km && Math.abs(km - (Number(r.systemKm)||0)) > 0.1;   // a claim typed under v4.95 — show it against the system km
+    const parts = [km?`Km ${expRs(r.kmAmount)}`:'', Number(r.fare)?`Fare ${expRs(r.fare)}`:'', Number(r.allowance)?`Food ${expRs(r.allowance)}`:'',
                    Number(r.lodging)?`Lodging ${expRs(r.lodging)}`:'', Number(r.other)?`Other ${expRs(r.other)}`:''].filter(Boolean).join(' · ');
+    const closed = String(r.autoClosed||'')==='Yes' ? 'not closed' : r.closedAt ? 'closed '+_actTime(r.closedAt) : '';
     return `<div class="entry-card" onclick="openExpenseDetail(${i})">
       <div class="entry-card-top">
         <div style="flex:1">
           <div class="entry-name">${team ? escapeHtml(r.empName||'(no name)') : '📅 '+escapeHtml(expDayLabel(String(r.date||'')))}</div>
-          <div class="entry-sub">${team ? '📅 '+escapeHtml(expDayLabel(String(r.date||'')))+' · '+escapeHtml([r.role,r.region].filter(Boolean).join(' · ')) : escapeHtml(r.vehicle||'')}</div>
+          <div class="entry-sub">${team ? '📅 '+escapeHtml(expDayLabel(String(r.date||'')))+' · '+escapeHtml([r.role,r.region].filter(Boolean).join(' · ')) : escapeHtml([r.vehicle, closed].filter(Boolean).join(' · '))}</div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
           <span class="status-badge" style="${badge[st]}">${st}</span>
           <strong style="font-size:15px">${expRs(r.total)}</strong>
         </div>
       </div>
-      ${km ? `<div class="entry-sub" style="margin-top:8px">🛣️ Claimed <strong>${expKm(km)} km</strong> · System <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${expVarianceHtml(km, r.systemKm, r.systemPoints)}</div>` : ''}
+      <div class="entry-sub" style="margin-top:8px">🛣️ ${typed
+        ? `Claimed <strong>${expKm(km)} km</strong> · System <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${expVarianceHtml(km, r.systemKm, r.systemPoints)}`
+        : `System km <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${Number(r.systemPoints)||0} GPS point${Number(r.systemPoints)===1?'':'s'}${team && r.vehicle ? ' · '+escapeHtml(r.vehicle) : ''}`}</div>
       ${parts ? `<div class="entry-sub" style="margin-top:4px">${escapeHtml(parts)}${Number(r.billCount)?' · 🧾 '+Number(r.billCount):''}</div>` : ''}
       ${flags.length ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">${flags.map(f=>`<span style="background:#fee2e2;color:#991b1b;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600">⚠️ ${EXP_FLAG_TEXT[f]}</span>`).join('')}</div>` : ''}
       ${st==='Approved' ? `<div class="entry-sub" style="margin-top:6px;color:#065f46">Approved ${expRs(r.approvedAmount)}${r.approverName?' by '+escapeHtml(r.approverName):''}</div>` : ''}
@@ -5863,74 +6038,125 @@ async function renderExpenses(noFetch) {
   }).join('');
 }
 
-// ── claim form ──
-function expSysBoxHtml(trail) {
+// ── v4.98: Close Day ──
+function expTrailBoxHtml(trail, label) {
   if (!trail) return '⏳ Working out the system km from your attendance and visits...';
   const att = ['Present','Half Day'].includes(trail.attStatus) ? `✅ ${trail.attStatus}` : trail.attStatus ? `🏖️ ${escapeHtml(trail.attStatus)}` : '✖ attendance not marked';
   const head = trail.points > 1
-    ? `📍 System km: <strong style="font-size:16px">${expKm(trail.km)} km</strong>`
-    : `📍 System km: <strong>not available</strong> — fewer than two GPS points that day`;
+    ? `📍 ${label}: <strong style="font-size:16px">${expKm(trail.km)} km</strong>`
+    : `📍 ${label}: <strong>not available</strong> — fewer than two GPS points`;
   return `${head}<div style="font-size:11px;margin-top:4px;color:#1e40af">${att} · ${trail.visits} visit${trail.visits===1?'':'s'} logged · ${trail.points} GPS point${trail.points===1?'':'s'}${trail.late?` · ${trail.late} keyed in later (not counted)`:''}</div>
-    ${trail.route ? `<div style="font-size:11px;margin-top:4px;color:#475569">${escapeHtml(trail.route)}${EXP_RETURN_LEG && trail.points>1 ? ' → back' : ''}</div>` : ''}`;
+    ${trail.route ? `<div style="font-size:11px;margin-top:4px;color:#475569">${escapeHtml(trail.route)}</div>` : ''}`;
 }
+async function openCloseDay() {
+  if (!expCanClaim()) return;
+  const date = todayStr();
+  setLoading(true, 'Checking today...');
+  try {
+    if ((await expFetchMineStrict()).some(r=>String(r.date||'')===date)) { showToast('🏁 Today is already closed'); renderExpenses(); return; }
+    const trail = await expDayTrail(expMe(), date, null);
+    if (!['Present','Half Day'].includes(trail.attStatus)) { showToast('⚠️ Mark attendance first — the expense day starts there'); return; }
+    document.getElementById('exp-close-box').innerHTML = expTrailBoxHtml(trail, 'System km so far');
+    const saved = (_expToday && _expToday.vehicle) || LDB.get('exp_vehicle');
+    sv('exp-close-vehicle', EXP_KM_RATE[saved]!=null ? saved : 'Two-wheeler');
+    openModal('modal-expense-close');
+  } catch(e) { showToast('⚠️ '+e.message); }
+  finally { setLoading(false); }
+}
+async function confirmCloseDay() {
+  if (!expCanClaim()) return;
+  const date = todayStr(), vehicle = gv('exp-close-vehicle');
+  if (EXP_KM_RATE[vehicle]==null) return showToast('⚠️ Choose how you travelled today');
+  // The closing point — required like every other GPS point, with the same typed-reason way out
+  const close = {t: Date.now(), gps: '', gpsRaw: ''};
+  setLoading(true, 'Getting your location...');
+  let pos = null, gpsErr = null;
+  try { pos = await gpsGetPosition(); } catch(e) { gpsErr = e; }
+  if (pos) {
+    const lat = pos.coords.latitude.toFixed(6), lng = pos.coords.longitude.toFixed(6);
+    close.gpsRaw = `${lat},${lng}`;
+    close.gps = (await reverseGeocode(lat, lng)) || `${lat}, ${lng}`;
+  } else {
+    setLoading(false);
+    const reason = gpsAskReason('day close', gpsErrorHelp(gpsErr, false).short);
+    if (!reason) return;
+    close.gps = GPS_NO_FIX + reason; close.t = Date.now();
+  }
+  setLoading(true, 'Closing the day...');
+  try {
+    if ((await expFetchMineStrict()).some(r=>String(r.date||'')===date)) throw new Error('Today is already closed');
+    const trail = await expDayTrail(expMe(), date, close);
+    if (!['Present','Half Day'].includes(trail.attStatus)) throw new Error('Mark attendance first — the expense day starts there');
+    const rec = expNewClaim(date, vehicle, trail, close);
+    await DATA_addExpense(rec);
+    LDB.set('exp_vehicle', vehicle);
+    closeModal('modal-expense-close');
+    showToast(`🏁 Day closed — ${trail.points>1?expKm(trail.km)+' km':'km not available'} · claim ${expRs(rec.total)} created`);
+    renderExpenses();
+  } catch(e) { showToast('⚠️ '+e.message); }
+  finally { setLoading(false); }
+}
+// The attendance card offers Close Day once the person is Present / Half Day today (it stays there after
+// closing too — tapping it then simply says the day is already closed).
+function expShowCloseDayButton(status) {
+  const b = document.getElementById('satt-close-day');
+  if (b) b.style.display = expCanClaim() && ['Present','Half Day'].includes(String(status||'')) ? '' : 'none';
+}
+// From the attendance card's Close Day button: go to the Expenses tab, then open the closing sheet.
+function expGoCloseDay() {
+  const nav = [...document.querySelectorAll('.nav-item')].find(b=>(b.getAttribute('onclick')||'').includes("'expenses'"));
+  if (!nav) return;
+  _expView = 'mine';
+  nav.click();
+  openCloseDay();
+}
+
+// ── claim form — only what the person adds (fares, lodging, other, bills); km and allowance are the app's ──
+let _expFormRow = null;     // the claim being edited
 async function openExpenseForm(idx) {
   if (!expCanClaim()) return;
-  const r = idx==null ? null : _expShown[idx];
-  if (r && (String(r.empId)!==String(currentUser.id) || expStatusOf(r)==='Approved')) return;
-  _expFormId = r ? String(r.id) : 'exp'+Date.now()+Math.random().toString(36).slice(2,6);
+  const r = _expShown[idx];
+  if (!r || String(r.empId)!==String(currentUser.id) || expStatusOf(r)==='Approved') return;
+  _expFormId = String(r.id); _expFormRow = r;
   _expFormTrail = null; _expBills = []; _expBillBusy = 0;
-  document.getElementById('exp-form-title').textContent = r ? (expStatusOf(r)==='Rejected' ? 'Correct & Resubmit Claim' : 'Edit Expense Claim') : 'New Expense Claim';
-  const d = document.getElementById('exp-date'), min = new Date(); min.setDate(min.getDate()-EXP_BACKDATE_DAYS);
-  d.max = todayStr(); d.min = localDateStr(min);
-  d.value = r ? String(r.date||'') : todayStr();
-  d.disabled = !!r;   // the date identifies the claim — a wrong date is fixed by filing the right day
-  d.dataset.editing = r ? '1' : '';
-  sv('exp-vehicle', r && EXP_KM_RATE[r.vehicle]!=null ? r.vehicle : 'Two-wheeler');
-  sv('exp-km', r && Number(r.claimedKm) ? r.claimedKm : '');
-  sv('exp-fare', r && Number(r.fare) ? r.fare : ''); sv('exp-da', r && Number(r.allowance) ? r.allowance : '');
-  sv('exp-lodging', r && Number(r.lodging) ? r.lodging : ''); sv('exp-other', r && Number(r.other) ? r.other : '');
-  sv('exp-otherdesc', r ? (r.otherDesc||'') : ''); sv('exp-remarks', r ? (r.remarks||'') : '');
+  document.getElementById('exp-form-title').textContent = expStatusOf(r)==='Rejected' ? 'Correct & Resubmit Claim' : 'Add Fares & Bills';
+  const d = document.getElementById('exp-date'); d.value = String(r.date||''); d.disabled = true;
+  sv('exp-vehicle', EXP_KM_RATE[r.vehicle]!=null ? r.vehicle : 'Two-wheeler');
+  sv('exp-km', Number(r.claimedKm) ? r.claimedKm : ''); sv('exp-da', Number(r.allowance) ? r.allowance : '');
+  sv('exp-fare', Number(r.fare) ? r.fare : ''); sv('exp-lodging', Number(r.lodging) ? r.lodging : ''); sv('exp-other', Number(r.other) ? r.other : '');
+  sv('exp-otherdesc', r.otherDesc||''); sv('exp-remarks', r.remarks||'');
   const inp = document.getElementById('exp-bill-input'); if (inp) inp.value = '';
-  expRenderBills(); expVehicleChanged();
+  expRenderBills(); expRecalc();
   closeModal('modal-expense-detail'); openModal('modal-expense');
-  if (r && Number(r.billCount)) { const id = _expFormId; fetchInvoices(id).then(list=>{ if (_expFormId===id) { _expBills = list; expRenderBills(); } }).catch(()=>{}); }
-  await expDateChanged(!!r);
-}
-// Works out the system km for the date in the form. For a new claim the km box is pre-filled with it.
-async function expDateChanged(keepKm) {
-  const date = gv('exp-date'), box = document.getElementById('exp-sys-box');
-  _expFormTrail = null;
-  if (!date) { box.innerHTML = 'Pick the date to see the system km'; return; }
-  box.innerHTML = expSysBoxHtml(null);
+  if (Number(r.billCount)) { const id = _expFormId; fetchInvoices(id).then(list=>{ if (_expFormId===id) { _expBills = list; expRenderBills(); } }).catch(()=>{}); }
+  const box = document.getElementById('exp-sys-box');
+  box.innerHTML = expTrailBoxHtml(null, 'System km');
   try {
-    const trail = await expDayTrail({id:currentUser.id, name:currentUser.name, isIsc:currentUser.role==='isc', sheet:activitySheetFor(currentUser)}, date);
-    if (gv('exp-date')!==date) return;   // the date was changed again while this was loading
+    const trail = await expDayTrail(expMe(), String(r.date||''), expCloseOf(r));
+    if (_expFormRow!==r) return;   // another claim was opened while this was loading
     _expFormTrail = trail;
-    box.innerHTML = expSysBoxHtml(trail);
-    if (!keepKm && !gv('exp-km') && trail.points > 1 && EXP_KM_RATE[gv('exp-vehicle')] > 0) sv('exp-km', String(trail.km));
+    box.innerHTML = expTrailBoxHtml(trail, 'System km');
   } catch(e) { box.innerHTML = '⚠️ Could not work out the system km ('+escapeHtml(e.message)+')'; }
   expRecalc();
 }
-function expVehicleChanged() {
-  const own = EXP_KM_RATE[gv('exp-vehicle')] > 0, km = document.getElementById('exp-km');
-  km.disabled = !own;
-  if (!own) km.value = '';
-  else if (!km.value && _expFormTrail && _expFormTrail.points > 1) km.value = String(_expFormTrail.km);
-  expRecalc();
-}
+function expVehicleChanged() { expRecalc(); }
+// What the claim will be if saved now: the automatic figures from the latest trail (or, until that has
+// loaded, the ones on the claim) plus what is typed in the form.
 function expFormValues() {
-  const vehicle = gv('exp-vehicle'), kmRate = EXP_KM_RATE[vehicle] || 0;
-  const claimedKm = kmRate ? expNum(gv('exp-km')) : 0, kmAmount = Math.round(claimedKm * kmRate);
-  const fare = expNum(gv('exp-fare')), allowance = expNum(gv('exp-da')), lodging = expNum(gv('exp-lodging')), other = expNum(gv('exp-other'));
-  return {vehicle, kmRate, claimedKm, kmAmount, fare, allowance, lodging, other,
-          total: Math.round((kmAmount + fare + allowance + lodging + other)*100)/100};
+  const r = _expFormRow || {}, t = _expFormTrail;
+  const trail = t || {km:Number(r.systemKm)||0, points:Number(r.systemPoints)||0, route:r.route||'', attStatus:'', visits:1};
+  const extra = {fare:expNum(gv('exp-fare')), lodging:expNum(gv('exp-lodging')), other:expNum(gv('exp-other')),
+                 billCount:_expBills.length, billTotal:Math.round(expBillTotal()*100)/100, autoClosed:String(r.autoClosed||'')};
+  const v = expAutoFields(r.role, gv('exp-vehicle'), trail, extra);
+  if (!t) { v.allowance = Number(r.allowance)||0; v.total = Math.round((v.kmAmount + v.allowance + v.fare + v.lodging + v.other)*100)/100; }
+  return v;
 }
 function expRecalc() {
-  const v = expFormValues(), t = _expFormTrail, line = document.getElementById('exp-km-line');
+  const v = expFormValues(), line = document.getElementById('exp-km-line');
+  sv('exp-km', v.claimedKm ? String(v.claimedKm) : ''); sv('exp-da', v.allowance ? String(v.allowance) : '');
   document.getElementById('exp-total').textContent = expRs(v.total);
-  if (!v.kmRate) { line.innerHTML = 'No km claim for this mode of travel — enter the fare instead'; return; }
-  line.innerHTML = `${expKm(v.claimedKm)} km × ₹${v.kmRate}/km = <strong>${expRs(v.kmAmount)}</strong>`
-    + (t && v.claimedKm ? ` · against system km: ${expVarianceHtml(v.claimedKm, t.km, t.points)}` : '');
+  line.innerHTML = v.kmRate ? `${expKm(v.claimedKm)} km × ₹${v.kmRate}/km = <strong>${expRs(v.kmAmount)}</strong> · km is the system km and cannot be changed`
+                            : 'No km is paid for this mode of travel — enter the fare instead';
 }
 const expBillTotal = () => _expBills.reduce((s,b)=>s+(Number(b.extract && b.extract.total_amount)||0), 0);
 function expRenderBills() {
@@ -5976,41 +6202,25 @@ async function expRemoveBill(ts) {
   } catch(e) { showToast('⚠️ Could not remove the bill '+e.message); }
 }
 async function saveExpense() {
-  if (!expCanClaim()) return;
-  const date = gv('exp-date'), editing = !!document.getElementById('exp-date').dataset.editing, v = expFormValues();
+  const r0 = _expFormRow;
+  if (!expCanClaim() || !r0) return;
   const otherDesc = gv('exp-otherdesc').trim(), remarks = gv('exp-remarks').trim();
-  const min = new Date(); min.setDate(min.getDate()-EXP_BACKDATE_DAYS);
-  if (!date) return showToast('⚠️ Date is required');
-  if (date > todayStr()) return showToast('⚠️ A claim cannot be for a future date');
-  if (!editing && date < localDateStr(min)) return showToast(`⚠️ Claims can be filed only for the last ${EXP_BACKDATE_DAYS} days`);
   if (_expBillBusy) return showToast('⏳ A bill is still being read — wait a moment');
-  if (v.total <= 0) return showToast('⚠️ Enter at least one amount');
-  if (v.other > 0 && !otherDesc) return showToast('⚠️ Say what the "Other" amount is for');
+  if (expNum(gv('exp-other')) > 0 && !otherDesc) return showToast('⚠️ Say what the "Other" amount is for');
 
-  setLoading(true, 'Submitting claim...');
+  setLoading(true, 'Saving claim...');
   try {
-    const me = String(currentUser.id||''), mine = (await DATA_getExpenses()).filter(r=>String(r.empId)===me);
-    const existing = editing ? mine.find(r=>String(r.id)===_expFormId) : null;
-    if (editing && !existing) throw new Error('This claim could not be found — close and reopen the Expenses tab');
-    if (existing && expStatusOf(existing)==='Approved') throw new Error('This claim has already been approved and cannot be changed');
-    if (mine.some(r=>String(r.date||'')===date && String(r.id)!==_expFormId && expStatusOf(r)!=='Rejected'))
-      throw new Error('You already have a claim for '+expDayLabel(date)+' — open that one to change it');
+    const existing = (await expFetchMineStrict()).find(r=>String(r.id)===_expFormId);
+    if (!existing) throw new Error('This claim could not be found — close and reopen the Expenses tab');
+    if (expStatusOf(existing)==='Approved') throw new Error('This claim has already been approved and cannot be changed');
     // Always re-read the day's trail at the moment of saving — a visit may have been logged since the form opened
-    const trail = await expDayTrail({id:currentUser.id, name:currentUser.name, isIsc:currentUser.role==='isc', sheet:activitySheetFor(currentUser)}, date);
-    const now = new Date().toISOString(), billCount = _expBills.length, billTotal = Math.round(expBillTotal()*100)/100;
-    const body = {
-      ...v, otherDesc, remarks, billCount, billTotal,
-      systemKm: trail.km, systemPoints: trail.points, route: trail.route,
-      flags: expComputeFlags({...v, billCount, billTotal}, trail).join(','),
-      status: 'Pending', approvedAmount: '', approverId: '', approverName: '', approverRemarks: '', decidedAt: '', updatedAt: now,
-    };
-    if (existing) await DATA_updateExpense(_expFormId, body);
-    else await DATA_addExpense({
-      id: _expFormId, empId: currentUser.id||'', empName: currentUser.name||'',
-      role: baseActivityRow('').role, asmId: currentUser.asmId||'', asmName: currentUser.asmName||'', region: currentUser.region||'',
-      date, ...body, createdAt: now,
+    _expFormTrail = await expDayTrail(expMe(), String(existing.date||''), expCloseOf(existing));
+    _expFormRow = existing;
+    await DATA_updateExpense(_expFormId, {
+      ...expFormValues(), otherDesc, remarks,
+      status: 'Pending', approvedAmount: '', approverId: '', approverName: '', approverRemarks: '', decidedAt: '', updatedAt: new Date().toISOString(),
     });
-    showToast(existing ? '✅ Claim updated and sent for approval' : '✅ Claim submitted for approval');
+    showToast('✅ Claim updated and sent for approval');
     closeModal('modal-expense');
     renderExpenses();
   } catch(e) { showToast('⚠️ '+e.message); }
@@ -6034,14 +6244,15 @@ async function openExpenseDetail(idx) {
     </div>
     <div id="exp-detail-flags"></div>
     <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:#1e3a8a">
-      <div>🛣️ Claimed <strong>${km?expKm(km)+' km':'no km'}</strong>${km?` · System when filed <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${expVarianceHtml(km, r.systemKm, r.systemPoints)}`:''}</div>
+      <div>🛣️ Km paid <strong>${km?expKm(km)+' km':'none'}</strong>${km?` · System when saved <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${expVarianceHtml(km, r.systemKm, r.systemPoints)}`:''}</div>
+      <div style="font-size:12px;margin-top:4px">${String(r.autoClosed||'')==='Yes' ? '⚠️ The day was not closed — the route ends at the last visit' : r.closedAt ? '🏁 Day closed '+escapeHtml(_actTime(r.closedAt))+(r.closeGps?' · '+escapeHtml(r.closeGps):'') : ''}</div>
       <div id="exp-detail-trail" style="font-size:12px;margin-top:6px;color:#475569">⏳ Re-checking the day's GPS trail...</div>
     </div>
     <div style="margin-bottom:12px">
       ${line('Travelled by', escapeHtml(r.vehicle||'—'))}
       ${km ? line(`Km — ${expKm(km)} × ₹${escapeHtml(String(r.kmRate||0))}`, expRs(r.kmAmount)) : ''}
       ${Number(r.fare) ? line('Fare', expRs(r.fare)) : ''}
-      ${Number(r.allowance) ? line('Daily allowance', expRs(r.allowance)) : ''}
+      ${Number(r.allowance) ? line('Food allowance', expRs(r.allowance)) : ''}
       ${Number(r.lodging) ? line('Lodging', expRs(r.lodging)) : ''}
       ${Number(r.other) ? line('Other'+(r.otherDesc?' — '+escapeHtml(r.otherDesc):''), expRs(r.other)) : ''}
       ${line('Total claimed', expRs(r.total), true)}
@@ -6060,7 +6271,7 @@ async function openExpenseDetail(idx) {
       <button class="btn-secondary" style="width:100%;margin-top:10px;color:var(--dark);border-color:var(--border)" onclick="closeModal('modal-expense-detail')">Close</button>`
     : `<div style="display:flex;gap:10px">
         <button class="btn-secondary" style="flex:1;color:var(--dark);border-color:var(--border)" onclick="closeModal('modal-expense-detail')">Close</button>
-        ${mine && st!=='Approved' && expCanClaim() ? `<button class="btn-primary" style="flex:2" onclick="openExpenseForm(${idx})">${st==='Rejected'?'✏️ Correct & resubmit':'✏️ Edit claim'}</button>` : ''}
+        ${mine && st!=='Approved' && expCanClaim() ? `<button class="btn-primary" style="flex:2" onclick="openExpenseForm(${idx})">${st==='Rejected'?'✏️ Correct & resubmit':'✏️ Add fares & bills'}</button>` : ''}
       </div>`}`;
   const paintFlags = flags => {
     const el = document.getElementById('exp-detail-flags'); if (!el) return;
@@ -6076,7 +6287,7 @@ async function openExpenseDetail(idx) {
       <div style="display:flex;flex-wrap:wrap;gap:8px">${list.map(b=>`<div style="text-align:center;font-size:11px">${invoiceThumb(b.key)}<div>${Number(b.extract&&b.extract.total_amount)?expRs(b.extract.total_amount):'?'}</div></div>`).join('')}</div>`;
   }).catch(()=>{});
   try {
-    const trail = await expDayTrail(expWhoOf(r), String(r.date||''));
+    const trail = await expDayTrail(expWhoOf(r), String(r.date||''), expCloseOf(r));
     const el = document.getElementById('exp-detail-trail'); if (!el || _expDetail!==r) return;
     const stops = trail.stops.map(s=>`<div>${s.t?_actTime(new Date(s.t).toISOString())+' — ':''}${escapeHtml(s.label)}${s.pt?'':s.late?' <span style="color:#b45309">(keyed in later — not counted)</span>':' <span style="color:#b45309">(no GPS)</span>'}</div>`).join('');
     el.innerHTML = `<div style="color:#1e3a8a">System km now: <strong>${trail.points>1?expKm(trail.km)+' km':'not available'}</strong>${km && trail.points>1?' · '+expVarianceHtml(km, trail.km, trail.points):''} · ${trail.points} GPS point${trail.points===1?'':'s'}</div>
@@ -6093,7 +6304,7 @@ async function decideExpense(decision) {
   const amount = decision==='Approved' ? expNum(gv('exp-appr-amount')) : 0;
   if (decision==='Rejected' && !remarks) return showToast('⚠️ Say why the claim is rejected');
   if (decision==='Approved') {
-    if (amount <= 0) return showToast('⚠️ Enter the amount to approve, or reject the claim');
+    if (amount <= 0 && total > 0) return showToast('⚠️ Enter the amount to approve, or reject the claim');
     if (amount > total) return showToast('⚠️ The approved amount cannot be more than the claim');
     if (amount < total && !remarks) return showToast('⚠️ Say why less than the claim is approved');
   }
@@ -6136,15 +6347,15 @@ async function expApproveClean() {
 function exportExpenses() {
   if (!_expShown.length) return showToast('⚠️ No claims to export');
   const headers = ['Date','Employee','Role','Region','ASM','Travelled by','Claimed km','System km','GPS points','Km difference','Km rate (₹)','Km amount (₹)',
-    'Fare (₹)','Daily allowance (₹)','Lodging (₹)','Other (₹)','Other for','Total claimed (₹)','Bills','Bills total read (₹)','Flags','Status',
-    'Approved (₹)','Decided by','Decision remarks','Decided at','Remarks','Route','Filed at'];
+    'Fare (₹)','Food allowance (₹)','Lodging (₹)','Other (₹)','Other for','Total claimed (₹)','Bills','Bills total read (₹)','Flags','Status',
+    'Approved (₹)','Decided by','Decision remarks','Decided at','Remarks','Route','Filed at','Day closed at','Closed at (place)','Closed by the app'];
   const n = v => Number(v)||0;
   const rows = [..._expShown].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || String(a.empName||'').localeCompare(String(b.empName||''))).map(r=>[
     r.date||'', r.empName||'', r.role||'', r.region||'', r.asmName||'', r.vehicle||'', n(r.claimedKm), n(r.systemPoints)>1 ? n(r.systemKm) : '', n(r.systemPoints),
     n(r.claimedKm) && n(r.systemPoints)>1 ? Math.round((n(r.claimedKm)-n(r.systemKm))*10)/10 : '', n(r.kmRate), n(r.kmAmount),
     n(r.fare), n(r.allowance), n(r.lodging), n(r.other), r.otherDesc||'', n(r.total), n(r.billCount), n(r.billTotal),
     expFlags(r).map(f=>EXP_FLAG_TEXT[f]).join('; '), expStatusOf(r), expStatusOf(r)==='Approved' ? n(r.approvedAmount) : '',
-    r.approverName||'', r.approverRemarks||'', r.decidedAt||'', r.remarks||'', r.route||'', r.createdAt||'']);
+    r.approverName||'', r.approverRemarks||'', r.decidedAt||'', r.remarks||'', r.route||'', r.createdAt||'', r.closedAt||'', r.closeGps||'', String(r.autoClosed||'')==='Yes'?'YES':'']);
   exportToExcel([headers, ...rows], `MRF_Expenses_${_expView==='team'?'Team':'Mine'}_${gv('exp-month')||'all'}.csv`);
 }
 
@@ -10313,6 +10524,7 @@ async function renderSelfAttendanceCard() {
     if (markBtns) markBtns.style.display = 'none';
     if (markedInfo) { markedInfo.style.display = 'block'; markedInfo.textContent = `Marked at ${todayRec.checkInTime||'—'} · ${todayRec.gps||''}`; }
     if (statusEl) { statusEl.textContent = `${icons[todayRec.status]||''} ${todayRec.status}`; statusEl.style.color = colors[todayRec.status]||'white'; }
+    expShowCloseDayButton(todayRec.status);   // v4.98
   } else if (holidayName(today)) {
     // v4.64: Sundays and company holidays — nothing to mark, so the buttons stay hidden
     if (markBtns) markBtns.style.display = 'none';
@@ -10425,6 +10637,7 @@ async function markSelfAttendance(status) {
     const icons = {Present:'✅','Half Day':'🌗',Leave:'🏖️',Holiday:'🎉'};
     if (markedInfo) { markedInfo.style.display = 'block'; markedInfo.textContent = `Marked at ${record.checkInTime} · ${record.gps||''}`; }
     if (statusEl) { statusEl.textContent = `${icons[record.status]||''} ${record.status}`; statusEl.style.color = colors[record.status]||'white'; }
+    expShowCloseDayButton(record.status);   // v4.98: the expense day is now open
 
     // (the Sheets/D1 write was already kicked off above)
     // Refresh the team list below too, since this user may also appear there
