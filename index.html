@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.93</div>
+        <div class="auth-tagline">FIELD ONE · v4.94</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -3905,9 +3905,9 @@ function reportsGrantRegion() {
   }
   return '';
 }
-// v4.93: every ISC, ST and BDO has the Reports tab. Without a region grant it is limited to the
-// "ISC conversions by dealer" report and to their own people: an ISC sees only their own row, an
-// ST / BDO the ISCs mapped to them. True for those logins.
+// v4.93: every ISC, ST and BDO has the Reports tab. Without a region grant it is limited to their own
+// people: an ISC sees only their own row, an ST / BDO themselves and the ISCs mapped to them (v4.94:
+// in every report type, not only "ISC conversions by dealer"). True for those logins.
 function reportsOwnOnly() {
   const u = currentUser;
   return !!u && ['isc','bdo'].includes(u.role) && !reportsGrantRegion();
@@ -3917,8 +3917,12 @@ function reportsOwnOnly() {
 async function _repOwnPeople() {
   const ids = await scopedISCIdSet();
   const iscs = (await DATA_getISCs()).filter(i=>ids.has(String(i.id))).map(p=>({...p, _role:'ISC'}));
-  if (!iscs.length && currentUser.role==='isc') return [{...currentUser, _role:'ISC'}];
-  return iscs;
+  if (currentUser.role==='isc') return iscs.length ? iscs : [{...currentUser, _role:'ISC'}];
+  // v4.94: an ST / BDO is listed with their ISCs, as an ASM is with their team — their own attendance
+  // and logged activity belong in the per-person reports. Taken from the roster row, else from the login.
+  const role = currentUser.isST ? 'ST' : 'BDO', me = String(currentUser.id||'');
+  const roster = await (currentUser.isST ? DATA_getST() : DATA_getBDO()).catch(()=>[]);
+  return [...iscs, {...(roster.find(p=>String(p.id)===me) || currentUser), _role:role}];
 }
 
 async function loadActivityPeople() {
@@ -4184,14 +4188,10 @@ function renderReportsTab() {
   if (t && !t.value) t.value = todayStr();
   const s=document.getElementById('rep-subtitle');
   const grant = reportsGrantRegion();
-  // v4.93: own-only logins (reportsOwnOnly) are offered the ISC conversions report and nothing else
-  const own = reportsOwnOnly(), sel = document.getElementById('rep-type');
-  if (sel) {
-    [...sel.options].forEach(o=>{ o.hidden = o.disabled = own && o.value!=='iscdealers'; });
-    if (own && sel.value!=='iscdealers') { sel.value = 'iscdealers'; document.getElementById('rep-result').innerHTML = ''; }
-  }
+  // v4.94: own-only logins (reportsOwnOnly) get every report type, each limited to their own people by _repLoadData
+  const own = reportsOwnOnly();
   if (s) s.textContent = grant ? `Reports for ${grant}, for any date range`
-    : own ? (currentUser.role==='isc' ? 'Your own site visits and conversions, for any date range' : 'Site visits and conversions of your ISCs, for any date range')
+    : own ? (currentUser.role==='isc' ? 'Reports on your own work, for any date range' : 'Reports for you and your ISCs, for any date range')
     : currentUser.role==='asm' ? 'Reports for your team, for any date range'
     : currentUser.role==='rsm' ? 'Reports for your region, for any date range' : 'Organisation-wide reports for any date range';
 }
@@ -4469,7 +4469,7 @@ async function _repOrgChain() {
 // Builds whichever report type is selected (ghost/attendance/activity) over the chosen date range, using the data _repLoadData() assembled, and renders it as a table with summary stat cards.
 async function runReport() {
   const from=document.getElementById('rep-from').value, to=document.getElementById('rep-to').value;
-  const type = reportsOwnOnly() ? 'iscdealers' : document.getElementById('rep-type').value;   // v4.93: own-only logins run this one report
+  const type=document.getElementById('rep-type').value;
   if (!from||!to||from>to) return showToast('⚠️ Please pick a valid From and To date');
   const dates=_repDates(from,to);
   if (dates.length>92) return showToast('⚠️ Range too large — please keep it within 3 months');
