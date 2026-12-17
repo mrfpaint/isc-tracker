@@ -1922,7 +1922,8 @@
       <div class="form-group"><label class="form-label">Travelled by *</label>
         <select class="form-select" id="exp-vehicle" onchange="expVehicleChanged()">
           <option value="Two-wheeler">Own two-wheeler</option>
-          <option value="Four-wheeler">Own four-wheeler</option>
+          <option value="Petrol car">Own car — petrol</option>
+          <option value="Diesel car">Own car — diesel</option>
           <option value="Public transport">Bus / train / auto / taxi</option>
           <option value="No travel">No travel</option>
         </select>
@@ -5578,7 +5579,7 @@ async function renderMyActivity() {
 //
 //  The numbers below are the policy — change them here.
 // ══════════════════════════════════════════════
-const EXP_KM_RATE = {'Two-wheeler':3.5, 'Four-wheeler':9, 'Public transport':0, 'No travel':0};   // ₹ per km, own vehicle only
+const EXP_KM_RATE = {'Two-wheeler':4.05, 'Petrol car':11.95, 'Diesel car':8.70, 'Public transport':0, 'No travel':0};   // ₹ per km, own vehicle only (rates given 2026-12-17)
 const EXP_ROAD_FACTOR = 1.3;        // road distance ≈ straight-line distance × this
 const EXP_RETURN_LEG = true;        // count the trip back from the last visit to the day's first point
 const EXP_KM_TOLERANCE_PCT = 20;    // claimed km may exceed system km by this much…
