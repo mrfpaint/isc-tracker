@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.96</div>
+        <div class="auth-tagline">FIELD ONE · v4.97</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -2025,7 +2025,7 @@
 
     <div class="form-group"><label class="form-label">Visit Date *</label><input type="date" class="form-input" id="ap-visitdate"></div>
     <div class="form-group">
-      <label class="form-label">GPS Location</label>
+      <label class="form-label">GPS Location *</label>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" class="form-input" id="ap-gps" placeholder="Tap 📍 to capture" readonly style="flex:1;background:#f9fafb;font-size:12px">
         <button type="button" onclick="captureGPSInto('ap-gps','ap-gps-status','ap-gps-btn')" id="ap-gps-btn" style="padding:10px 14px;background:var(--dark);color:white;border:none;border-radius:10px;cursor:pointer;font-size:18px;flex-shrink:0">📍</button>
@@ -2066,7 +2066,7 @@
     </div>
     <div class="form-group"><label class="form-label">Visit Date *</label><input type="date" class="form-input" id="aj-visitdate"></div>
     <div class="form-group">
-      <label class="form-label">GPS Location</label>
+      <label class="form-label">GPS Location *</label>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" class="form-input" id="aj-gps" placeholder="Tap 📍 to capture" readonly style="flex:1;background:#f9fafb;font-size:12px">
         <button type="button" onclick="captureGPSInto('aj-gps','aj-gps-status','aj-gps-btn')" id="aj-gps-btn" style="padding:10px 14px;background:var(--dark);color:white;border:none;border-radius:10px;cursor:pointer;font-size:18px;flex-shrink:0">📍</button>
@@ -2092,7 +2092,7 @@
 
     <div class="form-group"><label class="form-label">Date *</label><input type="date" class="form-input" id="ao-visitdate"></div>
     <div class="form-group">
-      <label class="form-label">GPS Location</label>
+      <label class="form-label">GPS Location *</label>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" class="form-input" id="ao-gps" placeholder="Tap 📍 to capture" readonly style="flex:1;background:#f9fafb;font-size:12px">
         <button type="button" onclick="captureGPSInto('ao-gps','ao-gps-status','ao-gps-btn')" id="ao-gps-btn" style="padding:10px 14px;background:var(--dark);color:white;border:none;border-radius:10px;cursor:pointer;font-size:18px;flex-shrink:0">📍</button>
@@ -2129,7 +2129,7 @@
     <div class="form-group"><label class="form-label">Site / Project Name *</label><input type="text" class="form-input" id="as-sitename" placeholder="e.g. Sai Residency, Block B"></div>
     <div class="form-group"><label class="form-label">Site Address *</label><input type="text" class="form-input" id="as-address" placeholder="Full site address"></div>
     <div class="form-group">
-      <label class="form-label">GPS Location</label>
+      <label class="form-label">GPS Location *</label>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" class="form-input" id="as-gps" placeholder="Tap 📍 to capture" readonly style="flex:1;background:#f9fafb;font-size:12px">
         <button type="button" onclick="captureGPSInto('as-gps','as-gps-status','as-gps-btn')" id="as-gps-btn" style="padding:10px 14px;background:var(--dark);color:white;border:none;border-radius:10px;cursor:pointer;font-size:18px;flex-shrink:0">📍</button>
@@ -5038,6 +5038,7 @@ async function openJointForm() {
   sv('aj-visitdate', todayStr());
   document.getElementById('aj-person').innerHTML = '<option value="">⏳ Loading...</option>';
   openModal('modal-activity-joint');
+  captureGPSInto('aj-gps','aj-gps-status','aj-gps-btn', true);   // v4.97: location is fetched without being asked
   try { _jointPeople = await loadJointPeople(); } catch(e){ _jointPeople = []; }
   fillJointSelect(_jointPeople);
   if (!_jointPeople.length) showToast('⚠️ No team members found to work along with');
@@ -5047,6 +5048,7 @@ async function saveActivityJoint() {
   const personId = gv('aj-person'), visitDate = gv('aj-visitdate');
   if (!personId) return showToast('⚠️ Please select who you worked along with');
   if (!visitDate) return showToast('⚠️ Visit date is required');
+  if (!gv('aj-activity-id') && !(await requireActivityGps('aj-gps','aj-gps-status','aj-gps-btn', visitDate))) return;   // v4.97
   const p = _jointPeople.find(x=>String(x.id)===String(personId)) || {};
   const fields = {
     visitDate,
@@ -5081,6 +5083,7 @@ async function openActivityForm(type) {
     document.getElementById('ao-title').textContent = 'Log Office Work';
     sv('ao-visitdate', todayStr());
     openModal('modal-activity-office');
+    captureGPSInto('ao-gps','ao-gps-status','ao-gps-btn', true);   // v4.97
     return;
   }
   if (type === 'Site') {
@@ -5096,6 +5099,7 @@ async function openActivityForm(type) {
     resetSitePhoto();   // v4.67: photo is mandatory (v4.79: on a New Site only)
     syncSitePhotoGroups();
     openModal('modal-activity-site');
+    captureGPSInto('as-gps','as-gps-status','as-gps-btn', true);   // v4.97
     return;
   }
 
@@ -5118,6 +5122,7 @@ async function openActivityForm(type) {
 
   _partyMasterCache = [];
   openModal('modal-activity-party');
+  captureGPSInto('ap-gps','ap-gps-status','ap-gps-btn', true);   // v4.97
   try { _partyMasterCache = await DATA_getPartyMaster(type); renderPartyOptions(); }
   catch(e) { showToast('⚠️ Could not load existing list'); }
 }
@@ -5278,6 +5283,7 @@ async function saveActivityParty() {
 
   // Edit mode — patch the original activity row and stop (master record is left untouched).
   const editId = gv('ap-activity-id');
+  if (!editId && !(await requireActivityGps('ap-gps','ap-gps-status','ap-gps-btn', visitDate))) return;   // v4.97
   if (editId) {
     setLoading(true,'Updating activity...');
     try {
@@ -5346,6 +5352,7 @@ async function saveActivitySite() {
 
   // Edit mode — patch the original row instead of appending.
   const editId = gv('as-activity-id');
+  if (!editId && !(await requireActivityGps('as-gps','as-gps-status','as-gps-btn', visitDate))) return;   // v4.97
   const leadType = gv('as-leadtype');   // v4.79
   if (editId) {
     setLoading(true,'Updating activity...');
@@ -5407,6 +5414,7 @@ async function saveActivityOffice() {
   if (!remarks) return showToast('⚠️ Please describe the office work in remarks');
 
   const editId = gv('ao-activity-id');
+  if (!editId && !(await requireActivityGps('ao-gps','ao-gps-status','ao-gps-btn', visitDate))) return;   // v4.97
   setLoading(true, editId ? 'Updating activity...' : 'Saving activity...');
   try {
     if (editId) {
@@ -5593,7 +5601,7 @@ const EXPENSES_HEADERS = ['id','empId','empName','role','asmId','asmName','regio
 const EXP_FLAG_TEXT = {
   noatt:'Not marked present that day', novisit:'No visit logged that day', nogps:'Too few GPS points to check the km',
   kmover:'Claimed km is above the system km', speed:'GPS points too far apart for the time between them',
-  late:'A visit was keyed in on a later day', nobill:'Lodging / other claimed with no bill', billshort:'Bills add up to less than lodging + other',
+  late:'A visit was keyed in on a later day', gpsmiss:'Attendance or a visit was saved without GPS', nobill:'Lodging / other claimed with no bill', billshort:'Bills add up to less than lodging + other',
 };
 
 let _expView = 'mine';      // 'mine' | 'team'
@@ -5690,6 +5698,7 @@ function expBuildTrail(stops, attStatus) {
     attStatus: attStatus || '', stops, visits, points: pts.length,
     km: pts.length > 1 ? Math.round(straight * EXP_ROAD_FACTOR * 10) / 10 : 0,
     speed, late: stops.filter(s=>s.late).length, route,
+    missing: stops.filter(s=>!s.pt && !s.late).length,   // v4.97: saved on the day itself, but with no GPS point
   };
 }
 // Gathers one person's attendance and logged visits for one date. `who` = {id, name, isIsc, sheet}.
@@ -5731,6 +5740,7 @@ function expComputeFlags(c, trail) {
   }
   if (trail.speed) f.push('speed');
   if (trail.late) f.push('late');
+  if (trail.missing) f.push('gpsmiss');   // v4.97
   const billable = (Number(c.lodging)||0) + (Number(c.other)||0);
   if (billable > 0 && !(Number(c.billCount) > 0)) f.push('nobill');
   else if (billable > 0 && (Number(c.billTotal)||0) < billable * 0.9) f.push('billshort');
@@ -6524,13 +6534,15 @@ function captureGPS() { captureGPSInto(); }
 
 // Reverse-geocodes the device's current position into `inputId`, reporting progress in `statusId` and
 // swapping the `btnId` icon. Defaults target the ISC wizard; the ST/BDO activity forms pass their own ids.
-function captureGPSInto(inputId='entry-gps', statusId='gps-status', btnId='gps-btn') {
-  if (!navigator.geolocation) { showToast('⚠️ GPS not supported on this device'); return; }
+// v4.97: resolves true once a point is stored on the field, false if the phone gave none — so a save can wait on it.
+function captureGPSInto(inputId='entry-gps', statusId='gps-status', btnId='gps-btn', quiet=false) {
+  if (!navigator.geolocation) { if (!quiet) showToast('⚠️ GPS not supported on this device'); return Promise.resolve(false); }
   const status = document.getElementById(statusId);
   const btn = document.getElementById(btnId);
   if (status) status.textContent = '📡 Getting your location...';
   if (btn) { btn.textContent = '⏳'; btn.disabled = true; }
-  navigator.geolocation.getCurrentPosition(
+  let done; const result = new Promise(r=>{ done = r; });
+  gpsGetPosition().then(
     async (pos) => {
       const lat = pos.coords.latitude.toFixed(6);
       const lng = pos.coords.longitude.toFixed(6);
@@ -6546,15 +6558,59 @@ function captureGPSInto(inputId='entry-gps', statusId='gps-status', btnId='gps-b
         if (status) status.innerHTML = `✅ Captured (±${acc}m) · <a href="https://maps.google.com/?q=${lat},${lng}" target="_blank" style="color:var(--red)">View map</a>`;
       }
       if (btn) { btn.textContent = '✅'; btn.disabled = false; btn.style.background = '#065f46'; }
+      done(true);
     },
     async (err) => {
       const help = gpsErrorHelp(err, err.code===1 ? await gpsBlockedForSite() : false);
       if (status) status.innerHTML = help.html;
       if (btn) { btn.textContent = '📍'; btn.disabled = false; btn.style.background = 'var(--dark)'; }
-      showToast('⚠️ GPS: '+help.short);
-    },
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      if (!quiet) showToast('⚠️ GPS: '+help.short);
+      done(false);
+    }
   );
+  return result;
+}
+
+// ── v4.97: GPS IS REQUIRED ──
+// System km on an expense claim is only as good as the GPS points behind it, and until now the 📍 button
+// on the activity forms was optional and attendance saved without a point whenever the phone gave none.
+// Now: a new activity form fetches the location by itself when it opens, and a new activity dated today
+// (and Present / Half Day attendance) is not saved without a point. If the phone really cannot give one
+// after another try, the person may type a reason; the record is saved with "No GPS: <reason>" in the
+// location column and no coordinates, which flags that day's expense claim. Back-dated activities and
+// edits are left alone — their GPS would be where the person is typing, not where the visit happened.
+const GPS_NO_FIX = 'No GPS: ';
+
+// One location fix. Tries the accurate (satellite) reading first; if that times out or is unavailable —
+// common indoors — falls back to the phone's network location. A refused permission fails at once.
+function gpsGetPosition() {
+  if (!navigator.geolocation) return Promise.reject({code:2, message:'GPS not supported on this device'});
+  const once = opts => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, opts));
+  return once({enableHighAccuracy:true, timeout:10000, maximumAge:0})
+    .catch(err => (err && err.code===1) ? Promise.reject(err) : once({enableHighAccuracy:false, timeout:8000, maximumAge:60000}));
+}
+// Asks why there is no location. Returns the reason, or '' if the person cancelled or typed too little.
+function gpsAskReason(what, why) {
+  const r = prompt(`📍 Location could not be captured${why?' ('+why+')':''}.\n\nTap Cancel, switch Location on (or step outdoors) and try again.\n\nIf it really cannot be captured, type the reason to save this ${what} without it:`, '');
+  const reason = String(r||'').trim();
+  if (r !== null && reason.length < 5) showToast('⚠️ Type a proper reason (at least 5 letters), or try the location again');
+  return reason.length >= 5 ? reason.slice(0,120) : '';
+}
+// Gate in front of saving a NEW activity. True = go ahead (a point is on the field, or a reason was typed,
+// or the visit is back-dated); false = stop, the person has been told why.
+async function requireActivityGps(inputId, statusId, btnId, visitDate) {
+  const el = document.getElementById(inputId);
+  if (!el || visitDate !== todayStr()) return true;
+  if (el.dataset.raw) return true;
+  setLoading(true, 'Getting your location...');
+  const ok = await captureGPSInto(inputId, statusId, btnId, true);
+  setLoading(false);
+  if (ok) return true;
+  const why = (document.getElementById(statusId)?.textContent || '').replace(/^❌\s*/,'').split('—')[0].trim();
+  const reason = gpsAskReason('activity', why);
+  if (!reason) return false;
+  delete el.dataset.raw; el.value = GPS_NO_FIX + reason;
+  return true;
 }
 // The "+" button opens the activity picker for everyone who logs field work (v4.90: ISCs included — their
 // Site choice opens the full site form, and Work Along is not offered to them).
@@ -10114,18 +10170,26 @@ async function markAttendance(status) {
     };
 
     // Capture GPS if Present
-    if ((status === 'Present' || status === 'Half Day') && navigator.geolocation) {   // v4.71: a half day is a worked day, so it is located too
+    if (status === 'Present' || status === 'Half Day') {   // v4.71: a half day is a worked day, so it is located too
+      // v4.97: the location is required — it is the first point of the day's route for system km. With no
+      // fix the person may type a reason; otherwise the marking stops here and the buttons come back.
       setLoading(true,'Getting your location...');
-      try {
-        const pos = await new Promise((resolve,reject)=>
-          navigator.geolocation.getCurrentPosition(resolve, reject, {enableHighAccuracy:true,timeout:10000})
-        );
+      let pos = null, gpsErr = null;
+      try { pos = await gpsGetPosition(); } catch(e) { gpsErr = e; }
+      if (pos) {
         const lat = pos.coords.latitude.toFixed(6);
         const lng = pos.coords.longitude.toFixed(6);
         record.gpsRaw = `${lat},${lng}`;
         const addr = await reverseGeocode(lat, lng);
         record.gps = addr || `${lat}, ${lng}`;
-      } catch(e) { /* GPS optional */ }
+      } else {
+        setLoading(false);
+        const reason = gpsAskReason('attendance', gpsErrorHelp(gpsErr, false).short);
+        if (!reason) throw new Error('Attendance not marked — switch Location on and tap again');
+        record.gps = GPS_NO_FIX + reason;
+        record.checkInTime = nowTimeStr(); record.createdAt = new Date().toISOString();
+        setLoading(true, 'Marking attendance...');
+      }
     }
 
     // Send/queue for the server FIRST — the local cache write must never be what blocks a save (v4.51)
@@ -10324,18 +10388,26 @@ async function markSelfAttendance(status) {
       createdAt: new Date().toISOString()
     };
 
-    if ((status === 'Present' || status === 'Half Day') && navigator.geolocation) {   // v4.71: a half day is a worked day, so it is located too
+    if (status === 'Present' || status === 'Half Day') {   // v4.71: a half day is a worked day, so it is located too
+      // v4.97: the location is required — it is the first point of the day's route for system km. With no
+      // fix the person may type a reason; otherwise the marking stops here and the buttons come back.
       setLoading(true,'Getting your location...');
-      try {
-        const pos = await new Promise((resolve,reject)=>
-          navigator.geolocation.getCurrentPosition(resolve, reject, {enableHighAccuracy:true,timeout:10000})
-        );
+      let pos = null, gpsErr = null;
+      try { pos = await gpsGetPosition(); } catch(e) { gpsErr = e; }
+      if (pos) {
         const lat = pos.coords.latitude.toFixed(6);
         const lng = pos.coords.longitude.toFixed(6);
         record.gpsRaw = `${lat},${lng}`;
         const addr = await reverseGeocode(lat, lng);
         record.gps = addr || `${lat}, ${lng}`;
-      } catch(e) { /* GPS optional */ }
+      } else {
+        setLoading(false);
+        const reason = gpsAskReason('attendance', gpsErrorHelp(gpsErr, false).short);
+        if (!reason) throw new Error('Attendance not marked — switch Location on and tap again');
+        record.gps = GPS_NO_FIX + reason;
+        record.checkInTime = nowTimeStr(); record.createdAt = new Date().toISOString();
+        setLoading(true, 'Marking attendance...');
+      }
     }
 
     // Send/queue for the server FIRST — a full localStorage used to throw here and silently
