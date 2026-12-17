@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.94</div>
+        <div class="auth-tagline">FIELD ONE · v4.95</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -1291,6 +1291,36 @@
     </div>
   </div>
 
+  <!-- EXPENSES (v4.95) — daily field expense claims: "My Claims" for whoever travels, "Approvals" for ASM / RSM / Admin -->
+  <div id="tab-expenses" class="main-content" style="display:none">
+    <div class="page-title">Expenses</div>
+    <div class="page-subtitle" id="exp-subtitle">Daily field expense claims</div>
+    <div class="filter-row" id="exp-view-row" style="display:none">
+      <button class="filter-btn active" id="exp-view-mine" onclick="expSetView('mine')">🧾 My Claims</button>
+      <button class="filter-btn" id="exp-view-team" onclick="expSetView('team')">✅ Approvals</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-value" id="exp-stat-1">0</div><div class="stat-label" id="exp-stat-l1">Claimed</div></div>
+      <div class="stat-card green"><div class="stat-value" id="exp-stat-2">0</div><div class="stat-label" id="exp-stat-l2">Approved</div></div>
+      <div class="stat-card gold"><div class="stat-value" id="exp-stat-3">0</div><div class="stat-label" id="exp-stat-l3">Pending</div></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
+      <input type="month" class="form-input" id="exp-month" style="flex:1;min-width:140px;font-size:12px" onchange="renderExpenses(true)">
+      <input type="text" class="form-input" id="exp-search" placeholder="🔍 Search name..." oninput="renderExpenses(true)" style="flex:1.4;min-width:150px;font-size:13px;display:none">
+      <button id="exp-new-btn" onclick="openExpenseForm()" style="padding:9px 14px;background:var(--red);color:white;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:'DM Sans',sans-serif">+ New claim</button>
+      <button onclick="exportExpenses()" style="padding:8px 12px;background:white;border:1.5px solid var(--border);border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;color:var(--dark);font-family:'DM Sans',sans-serif">⬇ Export Excel</button>
+    </div>
+    <div class="filter-row" id="exp-status-row">
+      <button class="filter-btn active" data-st="all" onclick="expSetStatus('all')">All</button>
+      <button class="filter-btn" data-st="Pending" onclick="expSetStatus('Pending')">⏳ Pending</button>
+      <button class="filter-btn" data-st="flagged" onclick="expSetStatus('flagged')">⚠️ Flagged</button>
+      <button class="filter-btn" data-st="Approved" onclick="expSetStatus('Approved')">✅ Approved</button>
+      <button class="filter-btn" data-st="Rejected" onclick="expSetStatus('Rejected')">❌ Rejected</button>
+    </div>
+    <div id="exp-bulk-row" style="display:none;margin-bottom:12px"></div>
+    <div id="exp-list"></div>
+  </div>
+
   <div class="bottom-nav" id="bottom-nav"></div>
   <button class="fab" id="fab-btn" onclick="onFabClick()" style="display:none">+</button>
 </div>
@@ -1877,6 +1907,67 @@
 <!-- ══════ ST/BDO ACTIVITY LOGGING ══════ -->
 
 <!-- Step 1: which kind of activity is being logged -->
+<!-- v4.95: Expense claim form — one claim per person per day. The "system km" box is worked out from the
+     GPS points of that day's attendance and logged visits, and sits next to the km the person claims. -->
+<div class="modal-overlay" id="modal-expense">
+  <div class="modal" style="max-height:90vh;overflow-y:auto">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="exp-form-title">New Expense Claim</div>
+    <div class="modal-subtitle">One claim per day — travel, allowance and bills for that day</div>
+
+    <div class="form-group"><label class="form-label">Date *</label><input type="date" class="form-input" id="exp-date" onchange="expDateChanged()"></div>
+    <div id="exp-sys-box" style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#1e3a8a"></div>
+
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Travelled by *</label>
+        <select class="form-select" id="exp-vehicle" onchange="expVehicleChanged()">
+          <option value="Two-wheeler">Own two-wheeler</option>
+          <option value="Four-wheeler">Own four-wheeler</option>
+          <option value="Public transport">Bus / train / auto / taxi</option>
+          <option value="No travel">No travel</option>
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">Km travelled</label><input type="number" class="form-input" id="exp-km" min="0" step="0.1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
+    </div>
+    <div id="exp-km-line" style="font-size:12px;color:var(--gray);margin:-6px 0 14px"></div>
+
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Fare (₹)</label><input type="number" class="form-input" id="exp-fare" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="Bus / train / auto / toll"></div>
+      <div class="form-group"><label class="form-label">Daily allowance (₹)</label><input type="number" class="form-input" id="exp-da" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Lodging (₹)</label><input type="number" class="form-input" id="exp-lodging" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">Other (₹)</label><input type="number" class="form-input" id="exp-other" min="0" step="1" inputmode="decimal" oninput="expRecalc()" placeholder="0"></div>
+    </div>
+    <div class="form-group"><label class="form-label">What is "Other" for</label><input type="text" class="form-input" id="exp-otherdesc" maxlength="120" placeholder="e.g. courier, parking"></div>
+
+    <div class="form-group">
+      <label class="form-label">Bills (photo or PDF)</label>
+      <div id="exp-bill-list"></div>
+      <input type="file" id="exp-bill-input" accept="image/*,application/pdf" multiple style="display:none" onchange="expBillPicked(this)">
+      <button type="button" id="exp-bill-btn" onclick="document.getElementById('exp-bill-input').click()" style="width:100%;padding:10px;background:white;border:1.5px dashed var(--border);border-radius:10px;cursor:pointer;font-size:13px;font-family:'DM Sans',sans-serif">🧾 Attach a bill</button>
+      <div style="font-size:11px;color:var(--gray);margin-top:4px">Needed for lodging and other expenses. The amount on each bill is read automatically.</div>
+    </div>
+    <div class="form-group"><label class="form-label">Remarks</label><textarea class="form-input" id="exp-remarks" rows="2" maxlength="300" placeholder="Anything the approver should know (e.g. why km is higher than the system km)"></textarea></div>
+
+    <div style="background:#f9fafb;border:1.5px solid var(--border);border-radius:12px;padding:10px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:13px;font-weight:600">Total claim</span><span id="exp-total" style="font-size:20px;font-weight:700;font-family:'Rajdhani',sans-serif">₹0</span>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn-secondary" style="flex:1" onclick="closeModal('modal-expense')">Cancel</button>
+      <button class="btn-primary" style="flex:2" onclick="saveExpense()">Submit Claim</button>
+    </div>
+  </div>
+</div>
+
+<!-- v4.95: Expense claim detail — the breakdown, the day's GPS trail, the bills, and (for the approver) Approve / Reject. -->
+<div class="modal-overlay" id="modal-expense-detail">
+  <div class="modal" style="max-height:90vh;overflow-y:auto">
+    <div class="modal-handle"></div>
+    <div id="exp-detail-body"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-activity-picker">
   <div class="modal">
     <div class="modal-handle"></div>
@@ -3576,6 +3667,7 @@ function launchApp() {
   // Per-login caches — without this the Activity tab keeps showing the PREVIOUS account's people
   // list (it only ever loads when empty), which now matters more since managers appear in it too.
   _actPeople = []; _actSelected = null; _actExport = null; _headRsmIds = null;
+  _expPeople = null; _expAll = []; _expShown = []; _expView = 'mine'; _expStatus = 'all';   // v4.95
   autoSyncAttendanceQueue();
   showScreen('screen-app');
   document.getElementById('header-user-badge').textContent = currentUser.name||currentUser.username;
@@ -3592,17 +3684,17 @@ function launchApp() {
 function buildNav() {
   const nav = document.getElementById('bottom-nav');
   if (currentUser.role==='isc') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.role==='asm') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
   } else if (currentUser.role==='bdo') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('bdosites',this)"><span class="nav-icon">📋</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button>${reportsGrantRegion()?`<button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button>`:''}<button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.75 Reports, v4.78 Activity: only for people named in REPORTS_GRANTS
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('bdosites',this)"><span class="nav-icon">📋</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button>${reportsGrantRegion()?`<button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button>`:''}<button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.75 Reports, v4.78 Activity: only for people named in REPORTS_GRANTS
   } else if (currentUser.role==='rsm') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('rsmsites',this)"><span class="nav-icon">📋</span><span>My Region</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button>${currentUser.empRole==='NSH'?`<button class="nav-item" onclick="switchTab('orgdash',this)"><span class="nav-icon">🏛️</span><span>Org View</span></button>`:''}<button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('rsmsites',this)"><span class="nav-icon">📋</span><span>My Region</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button>${currentUser.empRole==='NSH'?`<button class="nav-item" onclick="switchTab('orgdash',this)"><span class="nav-icon">🏛️</span><span>Org View</span></button>`:''}<button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.viewOnly) {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button>`;
   } else {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>All Sites</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('orgdash',this)"><span class="nav-icon">🏛️</span><span>Org View</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('admin',this)"><span class="nav-icon">🛡️</span><span>Admin</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>All Sites</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('orgdash',this)"><span class="nav-icon">🏛️</span><span>Org View</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('admin',this)"><span class="nav-icon">🛡️</span><span>Admin</span></button>`;
   }
 }
 
@@ -3611,8 +3703,9 @@ function switchTab(tab,el) { document.querySelectorAll('.nav-item').forEach(n=>n
 
 // Hides all tab panels, shows only #tab-<tab>, and kicks off that tab's data-loading/render function so it always shows fresh data.
 function showTab(tab) {
-  ['tab-mysites','tab-allsites','tab-bdosites','tab-myactivity','tab-rsmsites','tab-myiscs','tab-myteam','tab-attendance','tab-team-attendance','tab-activity','tab-reports','tab-profile','tab-admin','tab-dashboard','tab-orgdash','tab-leads'].forEach(t=>{const el=document.getElementById(t);if(el)el.style.display='none';});
+  ['tab-mysites','tab-allsites','tab-bdosites','tab-myactivity','tab-rsmsites','tab-myiscs','tab-myteam','tab-attendance','tab-team-attendance','tab-activity','tab-reports','tab-profile','tab-admin','tab-dashboard','tab-orgdash','tab-leads','tab-expenses'].forEach(t=>{const el=document.getElementById(t);if(el)el.style.display='none';});
   document.getElementById('tab-'+tab).style.display='block';
+  if (tab==='expenses') renderExpensesTab();   // v4.95
   if (tab==='mysites') renderMyEntries();
   if (tab==='allsites') renderAllEntries();
   if (tab==='bdosites') renderBDOSites();
@@ -5467,6 +5560,581 @@ async function renderMyActivity() {
       </div>`;
     }).join('');
   } catch(e){ el.innerHTML = `<div class="alert alert-error">Could not load: ${escapeHtml(e.message)}</div>`; }
+}
+
+// ══════════════════════════════════════════════
+//  EXPENSES (v4.95)
+//  One claim per person per day, saved to the Expenses sheet. Whoever travels (ISC, ST/SE, BDO/BDE, ASM,
+//  RSM and the heads) files it under "My Claims"; ASM / RSM / Admin decide it under "Approvals", each
+//  for the people they already see on the Activity tab (loadActivityPeople), never for themselves.
+//
+//  SYSTEM KM — the check on the km a person claims. The app already stores a GPS point when attendance
+//  is marked and when each visit is logged, so the day's points are joined in time order (attendance →
+//  visit 1 → visit 2 → …, then back to the first point) and the straight-line legs are added up and
+//  multiplied by EXP_ROAD_FACTOR, because roads are longer than straight lines. A visit keyed in on a
+//  later day carries the GPS of where it was TYPED, not of the visit, so its point is left out and the
+//  claim is flagged instead. The figure is saved on the claim, and worked out again live when the claim
+//  is opened, since visits may have been logged after the claim was filed.
+//
+//  The numbers below are the policy — change them here.
+// ══════════════════════════════════════════════
+const EXP_KM_RATE = {'Two-wheeler':3.5, 'Four-wheeler':9, 'Public transport':0, 'No travel':0};   // ₹ per km, own vehicle only
+const EXP_ROAD_FACTOR = 1.3;        // road distance ≈ straight-line distance × this
+const EXP_RETURN_LEG = true;        // count the trip back from the last visit to the day's first point
+const EXP_KM_TOLERANCE_PCT = 20;    // claimed km may exceed system km by this much…
+const EXP_KM_TOLERANCE_MIN = 5;     // …or by this many km, whichever is larger, before the claim is flagged
+const EXP_MAX_SPEED_KMH = 90;       // two GPS points further apart than this speed allows are flagged
+const EXP_BACKDATE_DAYS = 35;       // how far back a claim may be filed
+const EXPENSES_SHEET = 'Expenses';
+const EXPENSES_HEADERS = ['id','empId','empName','role','asmId','asmName','region','date','vehicle','claimedKm','systemKm','systemPoints','route',
+  'kmRate','kmAmount','fare','allowance','lodging','other','otherDesc','total','billCount','billTotal','remarks','flags','status',
+  'approvedAmount','approverId','approverName','approverRemarks','decidedAt','createdAt','updatedAt'];   // keep under 40 columns (worker update range)
+const EXP_FLAG_TEXT = {
+  noatt:'Not marked present that day', novisit:'No visit logged that day', nogps:'Too few GPS points to check the km',
+  kmover:'Claimed km is above the system km', speed:'GPS points too far apart for the time between them',
+  late:'A visit was keyed in on a later day', nobill:'Lodging / other claimed with no bill', billshort:'Bills add up to less than lodging + other',
+};
+
+let _expView = 'mine';      // 'mine' | 'team'
+let _expStatus = 'all';     // all | Pending | flagged | Approved | Rejected
+let _expAll = [];           // every Expenses row, as last fetched
+let _expShown = [];         // the rows on screen, in order — cards refer to them by index
+let _expPeople = null;      // the approver's people (loadActivityPeople), loaded once per login
+let _expFormId = '';        // id of the claim in the form (pre-assigned for a new one, so bills can hang off it)
+let _expFormTrail = null;   // the day's GPS trail for the date in the form
+let _expBills = [], _expBillBusy = 0;
+let _expDetail = null;      // the claim open in the detail view
+
+const expCanClaim   = () => !!currentUser && !currentUser.viewOnly && ['isc','bdo','asm','rsm'].includes(currentUser.role);
+const expCanSeeTeam = () => !!currentUser && ['asm','rsm','admin'].includes(currentUser.role);
+const expCanDecide  = () => expCanSeeTeam() && !currentUser.viewOnly;
+const expNum = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? Math.round(n*100)/100 : 0; };
+const expRs  = v => '₹' + (Math.round((Number(v)||0)*100)/100).toLocaleString('en-IN');
+const expKm  = v => (Math.round((Number(v)||0)*10)/10).toLocaleString('en-IN');
+const expFlags = r => String((r && r.flags) || '').split(',').map(s=>s.trim()).filter(f=>EXP_FLAG_TEXT[f]);
+const expStatusOf = r => ['Approved','Rejected'].includes(String(r.status||'')) ? String(r.status) : 'Pending';
+const expDayLabel = d => { try { return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'}); } catch(e) { return d; } };
+
+// ── data layer ──
+async function DATA_getExpenses() {
+  if (!isConfigured()) return LDB.arr('expenses');
+  try { const remote = await sheetsGet(EXPENSES_SHEET); LDB.set('expenses', cacheTrim(remote, 45, 400)); return remote; }
+  catch(e) { console.warn('Expenses fetch failed:', e.message); return LDB.arr('expenses'); }
+}
+// Makes sure the Expenses sheet exists with every column before the first claim is written (same
+// approach as ensureIscVisitsSheet), and adds any column a later version introduced.
+let _expensesReady = false;
+async function ensureExpensesSheet() {
+  if (_expensesReady || !isConfigured()) return;
+  const head = async () => {
+    const r = await fetch(`${WORKER_URL}/sheets/read?sheet=${encodeURIComponent(EXPENSES_SHEET+'!1:1')}`);
+    return r.ok ? ((await r.json()).values?.[0] || []) : [];
+  };
+  let cols = await head();
+  if (!cols.length) {
+    try { await fetch(`${WORKER_URL}/sheets/createsheet`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:EXPENSES_SHEET})}); } catch(e) {}
+    await repairSheetHeaders(EXPENSES_SHEET, EXPENSES_HEADERS);
+    cols = await head();
+    if (!cols.length) throw new Error('Could not set up the Expenses sheet — please tell IT');
+  } else if (EXPENSES_HEADERS.some(h=>!cols.includes(h))) {
+    await repairSheetHeaders(EXPENSES_SHEET, [...cols, ...EXPENSES_HEADERS.filter(h=>!cols.includes(h))]);
+  }
+  _expensesReady = true;
+}
+// Money is at stake, so the server is written FIRST and the local copy only follows a confirmed save —
+// a claim never looks submitted when it was not.
+async function DATA_addExpense(rec) {
+  await ensureExpensesSheet();
+  if (isConfigured()) await sheetsAppend(EXPENSES_SHEET, rec);
+  const a = LDB.arr('expenses'); a.push(rec); LDB.set('expenses', a);
+}
+async function DATA_updateExpense(id, updates) {
+  if (isConfigured()) await sheetsUpdate(EXPENSES_SHEET, 'id', id, updates);
+  const a = LDB.arr('expenses'), i = a.findIndex(r=>String(r.id)===String(id));
+  if (i >= 0) { a[i] = {...a[i], ...updates}; LDB.set('expenses', a); }
+}
+
+// ── system km ──
+// "12.345678,77.123456" → {lat,lng}; anything else (blank, an address, 0,0) → null
+function expParseGps(raw) {
+  const m = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(String(raw||''));
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180) || (lat === 0 && lng === 0)) return null;
+  return {lat, lng};
+}
+function expHaversineKm(a, b) {
+  const rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng/2)**2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+// Pure maths on a day's stops ([{t (ms), label, pt|null, late, att}]) → the trail summary. Kept apart
+// from the fetching so it can be tested on its own.
+function expBuildTrail(stops, attStatus) {
+  stops = stops.slice().sort((a,b)=>(b.att?1:0)-(a.att?1:0) || (a.t||0)-(b.t||0));   // attendance first, then by time
+  const pts = stops.filter(s=>s.pt);
+  let straight = 0, speed = false;
+  for (let i = 1; i < pts.length; i++) {
+    const d = expHaversineKm(pts[i-1].pt, pts[i].pt);
+    straight += d;
+    const hrs = (pts[i].t - pts[i-1].t) / 3600000;
+    if (d > 5 && hrs > 0 && (d * EXP_ROAD_FACTOR) / hrs > EXP_MAX_SPEED_KMH) speed = true;
+  }
+  if (EXP_RETURN_LEG && pts.length > 1) straight += expHaversineKm(pts[pts.length-1].pt, pts[0].pt);
+  const visits = stops.filter(s=>!s.att).length;
+  let route = stops.map(s=>s.label + (s.pt ? '' : s.late ? ' (keyed in later)' : ' (no GPS)')).join(' → ');
+  if (route.length > 400) route = route.slice(0, 397) + '…';
+  return {
+    attStatus: attStatus || '', stops, visits, points: pts.length,
+    km: pts.length > 1 ? Math.round(straight * EXP_ROAD_FACTOR * 10) / 10 : 0,
+    speed, late: stops.filter(s=>s.late).length, route,
+  };
+}
+// Gathers one person's attendance and logged visits for one date. `who` = {id, name, isIsc, sheet}.
+async function expDayTrail(who, date) {
+  const pid = String(who.id||''), nm = String(who.name||'').trim().toLowerCase();
+  const tOf = iso => { const t = Date.parse(iso); return isNaN(t) ? 0 : t; };
+  const dayOf = iso => { const t = tOf(iso); return t ? localDateStr(new Date(t)) : ''; };
+  const stops = [];
+  const [att1, att2] = await Promise.all([DATA_getAttendance().catch(()=>[]), DATA_getAttendanceAll().catch(()=>[])]);
+  const att = [...att1, ...att2].find(a=>String(a.iscId||a.userId||a.empId||'')===pid && String(a.date||'').slice(0,10)===date);
+  if (att && ['Present','Half Day'].includes(String(att.status||'')))
+    stops.push({att:true, t:tOf(att.createdAt), label:'Attendance'+(att.checkInTime?' '+att.checkInTime:''), pt:expParseGps(att.gpsRaw), late:false});
+  const addStop = (label, createdAt, gpsRaw) => {
+    const late = dayOf(createdAt) !== date;
+    stops.push({t:tOf(createdAt), label, pt: late ? null : expParseGps(gpsRaw), late});
+  };
+  const visits = await DATA_getVisitsBySheet(who.isIsc ? 'ISC_Visits' : (who.sheet || 'BDO_Visits')).catch(()=>[]);
+  visits.filter(v=>v.id && (String(v.empId||'')===pid || (nm && String(v.empName||'').trim().toLowerCase()===nm)) && _actRecDate(v)===date)
+    .forEach(v=>{
+      const t = String(v.activityType||'Visit');
+      const name = t==='Office' ? '' : t==='Work Along' ? (v.withName||'') : t==='Site' ? (v.siteName||v.custName||'') : (v.partyFirm||v.partyName||'');
+      addStop(t + (name ? ': '+name : ''), v.createdAt, v.gpsRaw);
+    });
+  if (who.isIsc) {   // an ISC's site visits live in Entries
+    (await DATA_getEntries().catch(()=>[])).filter(e=>String(e.iscId||'')===pid && dayOf(e.createdAt)===date)
+      .forEach(e=>addStop('Site: '+(e.siteName||e.customer||'(unnamed)'), e.createdAt, e.gpsRaw));
+  }
+  return expBuildTrail(stops, att ? String(att.status||'') : '');
+}
+// The checks that put a ⚠️ on a claim. `c` = {vehicle, claimedKm, lodging, other, billCount, billTotal}.
+function expComputeFlags(c, trail) {
+  const f = [];
+  if (!['Present','Half Day'].includes(trail.attStatus)) f.push('noatt');
+  if (!trail.visits) f.push('novisit');
+  const km = Number(c.claimedKm)||0;
+  if (km > 0 && EXP_KM_RATE[c.vehicle] > 0) {
+    if (trail.points < 2) f.push('nogps');
+    else if (km - trail.km > Math.max(EXP_KM_TOLERANCE_MIN, trail.km * EXP_KM_TOLERANCE_PCT / 100)) f.push('kmover');
+  }
+  if (trail.speed) f.push('speed');
+  if (trail.late) f.push('late');
+  const billable = (Number(c.lodging)||0) + (Number(c.other)||0);
+  if (billable > 0 && !(Number(c.billCount) > 0)) f.push('nobill');
+  else if (billable > 0 && (Number(c.billTotal)||0) < billable * 0.9) f.push('billshort');
+  return f;
+}
+// Who a claim belongs to, in the shape expDayTrail wants. The approver's people list gives the role;
+// the role written on the claim is the fallback.
+function expWhoOf(r) {
+  if (String(r.empId) === String(currentUser.id||'')) return {id:r.empId, name:r.empName, isIsc:currentUser.role==='isc', sheet:activitySheetFor(currentUser)};
+  const p = (_expPeople||[]).find(x=>String(x.id)===String(r.empId));
+  const role = String((p && p._role) || r.role || '').toUpperCase();
+  const key = role==='SE' ? 'ST' : role==='BDE' ? 'BDO' : role==='BDM' ? 'ASM' : role;
+  return {id:r.empId, name:r.empName, isIsc:key==='ISC', sheet:(ACT_ROLE_SRC[key]||ACT_ROLE_SRC.BDO).sheet};
+}
+function expVarianceHtml(claimed, system, points) {
+  claimed = Number(claimed)||0; system = Number(system)||0;
+  if (!claimed) return '';
+  if (Number(points) < 2) return `<span style="color:#b45309">system km not available</span>`;
+  const diff = claimed - system, over = diff > Math.max(EXP_KM_TOLERANCE_MIN, system * EXP_KM_TOLERANCE_PCT / 100);
+  const pct = system > 0 ? ` (${diff>0?'+':''}${Math.round(diff/system*100)}%)` : '';
+  return `<span style="color:${over?'#b91c1c':'#047857'};font-weight:600">${diff>0?'+':''}${expKm(diff)} km${pct}</span>`;
+}
+
+// ── list ──
+function expSetView(v) { _expView = v; _expStatus = v==='team' ? 'Pending' : 'all'; renderExpenses(); }
+function expSetStatus(s) { _expStatus = s; renderExpenses(true); }
+
+async function renderExpensesTab() {
+  const m = document.getElementById('exp-month');
+  if (m && !m.value) m.value = todayStr().slice(0,7);
+  if (!expCanClaim()) { if (_expView!=='team') { _expView = 'team'; _expStatus = 'Pending'; } }
+  else if (!expCanSeeTeam()) _expView = 'mine';
+  document.getElementById('exp-view-row').style.display = expCanClaim() && expCanSeeTeam() ? '' : 'none';
+  await renderExpenses();
+}
+
+// Draws the list for the current view / month / status. `noFetch` re-uses the rows already loaded
+// (typing in the search box, changing a filter) instead of reading the sheet again.
+async function renderExpenses(noFetch) {
+  const el = document.getElementById('exp-list');
+  if (!el || !currentUser) return;
+  const team = _expView==='team', me = String(currentUser.id||'');
+  document.getElementById('exp-view-mine').classList.toggle('active', !team);
+  document.getElementById('exp-view-team').classList.toggle('active', team);
+  document.getElementById('exp-new-btn').style.display = !team && expCanClaim() ? '' : 'none';
+  document.getElementById('exp-search').style.display = team ? '' : 'none';
+  document.querySelectorAll('#exp-status-row .filter-btn').forEach(b=>b.classList.toggle('active', b.dataset.st===_expStatus));
+  document.getElementById('exp-subtitle').textContent = team
+    ? (currentUser.role==='admin' ? 'Claims from everyone — km claimed against system km' : 'Claims from your team — km claimed against system km')
+    : `${currentUser.name||''} · your daily expense claims`;
+  const bulk = document.getElementById('exp-bulk-row'); bulk.style.display = 'none';
+
+  if (!noFetch) {
+    el.innerHTML = `<div style="text-align:center;padding:16px;color:var(--gray);font-size:13px">⏳ Loading...</div>`;
+    try {
+      _expAll = (await DATA_getExpenses()).filter(r=>r.id);
+      if (team && !_expPeople) _expPeople = await loadActivityPeople();
+    } catch(e) { el.innerHTML = `<div class="alert alert-error">Could not load: ${escapeHtml(e.message)}</div>`; return; }
+  }
+
+  let rows;
+  if (team) {
+    const ids = new Set((_expPeople||[]).map(p=>String(p.id)));
+    rows = _expAll.filter(r=>String(r.empId)!==me && (currentUser.role==='admin' || ids.has(String(r.empId))));
+  } else rows = _expAll.filter(r=>String(r.empId)===me);
+  const month = gv('exp-month');
+  if (month) rows = rows.filter(r=>String(r.date||'').startsWith(month));
+
+  // stat cards — for the month, before the status filter
+  const sum = (list, k) => list.reduce((s,r)=>s+(Number(r[k])||0), 0);
+  const pend = rows.filter(r=>expStatusOf(r)==='Pending'), appr = rows.filter(r=>expStatusOf(r)==='Approved');
+  const stat = (n, val, label) => { document.getElementById('exp-stat-'+n).textContent = val; document.getElementById('exp-stat-l'+n).textContent = label; };
+  if (team) {
+    stat(1, pend.length, 'Pending'); stat(2, expRs(sum(appr,'approvedAmount')), 'Approved'); stat(3, pend.filter(r=>expFlags(r).length).length, 'Flagged');
+  } else {
+    stat(1, expRs(sum(rows.filter(r=>expStatusOf(r)!=='Rejected'),'total')), 'Claimed'); stat(2, expRs(sum(appr,'approvedAmount')), 'Approved'); stat(3, pend.length, 'Pending');
+  }
+
+  if (_expStatus==='flagged') rows = rows.filter(r=>expFlags(r).length);
+  else if (_expStatus!=='all') rows = rows.filter(r=>expStatusOf(r)===_expStatus);
+  const q = team ? gv('exp-search').trim().toLowerCase() : '';
+  if (q) rows = rows.filter(r=>String(r.empName||'').toLowerCase().includes(q));
+  rows.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')) || String(a.empName||'').localeCompare(String(b.empName||'')));
+  _expShown = rows;
+
+  if (team && expCanDecide()) {
+    const clean = rows.filter(r=>expStatusOf(r)==='Pending' && !expFlags(r).length);
+    if (clean.length) {
+      bulk.style.display = '';
+      bulk.innerHTML = `<button onclick="expApproveClean()" style="width:100%;padding:10px;background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;color:#065f46;font-family:'DM Sans',sans-serif">✅ Approve the ${clean.length} claim${clean.length===1?'':'s'} with no flags (${expRs(sum(clean,'total'))})</button>`;
+    }
+  }
+  if (!rows.length) {
+    el.innerHTML = team ? emptyState('💰','No claims here','Nothing matches this month and filter')
+                        : emptyState('💰','No expense claims yet','Tap "+ New claim" to file the day\'s expenses');
+    return;
+  }
+  const badge = {Pending:'background:#fef3c7;color:#92400e', Approved:'background:#d1fae5;color:#065f46', Rejected:'background:#fee2e2;color:#991b1b'};
+  el.innerHTML = rows.map((r,i)=>{
+    const st = expStatusOf(r), flags = expFlags(r), km = Number(r.claimedKm)||0;
+    const parts = [km?`Km ${expRs(r.kmAmount)}`:'', Number(r.fare)?`Fare ${expRs(r.fare)}`:'', Number(r.allowance)?`DA ${expRs(r.allowance)}`:'',
+                   Number(r.lodging)?`Lodging ${expRs(r.lodging)}`:'', Number(r.other)?`Other ${expRs(r.other)}`:''].filter(Boolean).join(' · ');
+    return `<div class="entry-card" onclick="openExpenseDetail(${i})">
+      <div class="entry-card-top">
+        <div style="flex:1">
+          <div class="entry-name">${team ? escapeHtml(r.empName||'(no name)') : '📅 '+escapeHtml(expDayLabel(String(r.date||'')))}</div>
+          <div class="entry-sub">${team ? '📅 '+escapeHtml(expDayLabel(String(r.date||'')))+' · '+escapeHtml([r.role,r.region].filter(Boolean).join(' · ')) : escapeHtml(r.vehicle||'')}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+          <span class="status-badge" style="${badge[st]}">${st}</span>
+          <strong style="font-size:15px">${expRs(r.total)}</strong>
+        </div>
+      </div>
+      ${km ? `<div class="entry-sub" style="margin-top:8px">🛣️ Claimed <strong>${expKm(km)} km</strong> · System <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${expVarianceHtml(km, r.systemKm, r.systemPoints)}</div>` : ''}
+      ${parts ? `<div class="entry-sub" style="margin-top:4px">${escapeHtml(parts)}${Number(r.billCount)?' · 🧾 '+Number(r.billCount):''}</div>` : ''}
+      ${flags.length ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">${flags.map(f=>`<span style="background:#fee2e2;color:#991b1b;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600">⚠️ ${EXP_FLAG_TEXT[f]}</span>`).join('')}</div>` : ''}
+      ${st==='Approved' ? `<div class="entry-sub" style="margin-top:6px;color:#065f46">Approved ${expRs(r.approvedAmount)}${r.approverName?' by '+escapeHtml(r.approverName):''}</div>` : ''}
+      ${st==='Rejected' ? `<div class="entry-sub" style="margin-top:6px;color:#991b1b">Rejected${r.approverName?' by '+escapeHtml(r.approverName):''}${r.approverRemarks?' — '+escapeHtml(r.approverRemarks):''}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+// ── claim form ──
+function expSysBoxHtml(trail) {
+  if (!trail) return '⏳ Working out the system km from your attendance and visits...';
+  const att = ['Present','Half Day'].includes(trail.attStatus) ? `✅ ${trail.attStatus}` : trail.attStatus ? `🏖️ ${escapeHtml(trail.attStatus)}` : '✖ attendance not marked';
+  const head = trail.points > 1
+    ? `📍 System km: <strong style="font-size:16px">${expKm(trail.km)} km</strong>`
+    : `📍 System km: <strong>not available</strong> — fewer than two GPS points that day`;
+  return `${head}<div style="font-size:11px;margin-top:4px;color:#1e40af">${att} · ${trail.visits} visit${trail.visits===1?'':'s'} logged · ${trail.points} GPS point${trail.points===1?'':'s'}${trail.late?` · ${trail.late} keyed in later (not counted)`:''}</div>
+    ${trail.route ? `<div style="font-size:11px;margin-top:4px;color:#475569">${escapeHtml(trail.route)}${EXP_RETURN_LEG && trail.points>1 ? ' → back' : ''}</div>` : ''}`;
+}
+async function openExpenseForm(idx) {
+  if (!expCanClaim()) return;
+  const r = idx==null ? null : _expShown[idx];
+  if (r && (String(r.empId)!==String(currentUser.id) || expStatusOf(r)==='Approved')) return;
+  _expFormId = r ? String(r.id) : 'exp'+Date.now()+Math.random().toString(36).slice(2,6);
+  _expFormTrail = null; _expBills = []; _expBillBusy = 0;
+  document.getElementById('exp-form-title').textContent = r ? (expStatusOf(r)==='Rejected' ? 'Correct & Resubmit Claim' : 'Edit Expense Claim') : 'New Expense Claim';
+  const d = document.getElementById('exp-date'), min = new Date(); min.setDate(min.getDate()-EXP_BACKDATE_DAYS);
+  d.max = todayStr(); d.min = localDateStr(min);
+  d.value = r ? String(r.date||'') : todayStr();
+  d.disabled = !!r;   // the date identifies the claim — a wrong date is fixed by filing the right day
+  d.dataset.editing = r ? '1' : '';
+  sv('exp-vehicle', r && EXP_KM_RATE[r.vehicle]!=null ? r.vehicle : 'Two-wheeler');
+  sv('exp-km', r && Number(r.claimedKm) ? r.claimedKm : '');
+  sv('exp-fare', r && Number(r.fare) ? r.fare : ''); sv('exp-da', r && Number(r.allowance) ? r.allowance : '');
+  sv('exp-lodging', r && Number(r.lodging) ? r.lodging : ''); sv('exp-other', r && Number(r.other) ? r.other : '');
+  sv('exp-otherdesc', r ? (r.otherDesc||'') : ''); sv('exp-remarks', r ? (r.remarks||'') : '');
+  const inp = document.getElementById('exp-bill-input'); if (inp) inp.value = '';
+  expRenderBills(); expVehicleChanged();
+  closeModal('modal-expense-detail'); openModal('modal-expense');
+  if (r && Number(r.billCount)) { const id = _expFormId; fetchInvoices(id).then(list=>{ if (_expFormId===id) { _expBills = list; expRenderBills(); } }).catch(()=>{}); }
+  await expDateChanged(!!r);
+}
+// Works out the system km for the date in the form. For a new claim the km box is pre-filled with it.
+async function expDateChanged(keepKm) {
+  const date = gv('exp-date'), box = document.getElementById('exp-sys-box');
+  _expFormTrail = null;
+  if (!date) { box.innerHTML = 'Pick the date to see the system km'; return; }
+  box.innerHTML = expSysBoxHtml(null);
+  try {
+    const trail = await expDayTrail({id:currentUser.id, name:currentUser.name, isIsc:currentUser.role==='isc', sheet:activitySheetFor(currentUser)}, date);
+    if (gv('exp-date')!==date) return;   // the date was changed again while this was loading
+    _expFormTrail = trail;
+    box.innerHTML = expSysBoxHtml(trail);
+    if (!keepKm && !gv('exp-km') && trail.points > 1 && EXP_KM_RATE[gv('exp-vehicle')] > 0) sv('exp-km', String(trail.km));
+  } catch(e) { box.innerHTML = '⚠️ Could not work out the system km ('+escapeHtml(e.message)+')'; }
+  expRecalc();
+}
+function expVehicleChanged() {
+  const own = EXP_KM_RATE[gv('exp-vehicle')] > 0, km = document.getElementById('exp-km');
+  km.disabled = !own;
+  if (!own) km.value = '';
+  else if (!km.value && _expFormTrail && _expFormTrail.points > 1) km.value = String(_expFormTrail.km);
+  expRecalc();
+}
+function expFormValues() {
+  const vehicle = gv('exp-vehicle'), kmRate = EXP_KM_RATE[vehicle] || 0;
+  const claimedKm = kmRate ? expNum(gv('exp-km')) : 0, kmAmount = Math.round(claimedKm * kmRate);
+  const fare = expNum(gv('exp-fare')), allowance = expNum(gv('exp-da')), lodging = expNum(gv('exp-lodging')), other = expNum(gv('exp-other'));
+  return {vehicle, kmRate, claimedKm, kmAmount, fare, allowance, lodging, other,
+          total: Math.round((kmAmount + fare + allowance + lodging + other)*100)/100};
+}
+function expRecalc() {
+  const v = expFormValues(), t = _expFormTrail, line = document.getElementById('exp-km-line');
+  document.getElementById('exp-total').textContent = expRs(v.total);
+  if (!v.kmRate) { line.innerHTML = 'No km claim for this mode of travel — enter the fare instead'; return; }
+  line.innerHTML = `${expKm(v.claimedKm)} km × ₹${v.kmRate}/km = <strong>${expRs(v.kmAmount)}</strong>`
+    + (t && v.claimedKm ? ` · against system km: ${expVarianceHtml(v.claimedKm, t.km, t.points)}` : '');
+}
+const expBillTotal = () => _expBills.reduce((s,b)=>s+(Number(b.extract && b.extract.total_amount)||0), 0);
+function expRenderBills() {
+  const el = document.getElementById('exp-bill-list'); if (!el) return;
+  el.innerHTML = _expBills.map(b=>{
+    const x = b.extract||{}, amt = Number(x.total_amount)||0;
+    return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;padding:6px;background:#fff;border:1px solid var(--border);border-radius:8px">
+      ${invoiceThumb(b.key)}
+      <div style="flex:1;font-size:12px">${amt?`<strong>${expRs(amt)}</strong>`:'<strong style="color:#b45309">Amount not readable</strong>'}
+        <div style="color:var(--gray)">${escapeHtml([x.invoice_date||'', x.seller||''].filter(Boolean).join(' · ') || x.summary || '')}</div></div>
+      <button type="button" class="btn-remove-row" onclick="expRemoveBill(${Number(b.ts)})" style="flex-shrink:0">×</button>
+    </div>`;
+  }).join('') + (_expBillBusy ? `<div style="font-size:12px;color:var(--gray);margin-bottom:6px">⏳ Reading ${_expBillBusy} bill${_expBillBusy>1?'s':''}...</div>` : '');
+  const btn = document.getElementById('exp-bill-btn');
+  if (btn) btn.textContent = _expBills.length ? `🧾 Attach another bill (${_expBills.length} attached · ${expRs(expBillTotal())})` : '🧾 Attach a bill';
+}
+// Bills go to the photos worker's invoice store, hung off the claim id — the same route that reads
+// the total off a dealer invoice (v4.67), so each bill comes back with its amount.
+async function expBillPicked(input) {
+  const files = [...(input.files||[])], refId = _expFormId;
+  if (!files.length || !refId) { input.value = ''; return; }
+  _expBillBusy += files.length; expRenderBills();
+  for (const f of files) {
+    try {
+      const image = isPdfFile(f) ? await readPdfInvoice(f) : await compressImage(f, 1800, 0.85);
+      const r = await fetch(PHOTOS_WORKER_URL+'/invoice', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({refId, empId:currentUser.id, empName:currentUser.name, image})});
+      if (!r.ok) throw new Error('upload failed ('+r.status+')');
+      const d = await r.json(); if (d.error) throw new Error(d.error);
+      if (!d.key) throw new Error('the bill was not stored');
+      if (_expFormId===refId) _expBills.push({ts:d.ts, key:d.key, extract:d.extract||{}});
+    } catch(e) { alert('🧾 Bill could not be uploaded\n\n'+e.message); }
+    finally { _expBillBusy--; if (_expFormId===refId) expRenderBills(); }
+  }
+  input.value = '';
+}
+async function expRemoveBill(ts) {
+  if (!confirm('Remove this bill?')) return;
+  try {
+    const r = await fetch(PHOTOS_WORKER_URL+'/invoice/remove', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({refId:_expFormId, ts})});
+    if (!r.ok) throw new Error('('+r.status+')');
+    _expBills = _expBills.filter(b=>Number(b.ts)!==Number(ts)); expRenderBills();
+  } catch(e) { showToast('⚠️ Could not remove the bill '+e.message); }
+}
+async function saveExpense() {
+  if (!expCanClaim()) return;
+  const date = gv('exp-date'), editing = !!document.getElementById('exp-date').dataset.editing, v = expFormValues();
+  const otherDesc = gv('exp-otherdesc').trim(), remarks = gv('exp-remarks').trim();
+  const min = new Date(); min.setDate(min.getDate()-EXP_BACKDATE_DAYS);
+  if (!date) return showToast('⚠️ Date is required');
+  if (date > todayStr()) return showToast('⚠️ A claim cannot be for a future date');
+  if (!editing && date < localDateStr(min)) return showToast(`⚠️ Claims can be filed only for the last ${EXP_BACKDATE_DAYS} days`);
+  if (_expBillBusy) return showToast('⏳ A bill is still being read — wait a moment');
+  if (v.total <= 0) return showToast('⚠️ Enter at least one amount');
+  if (v.other > 0 && !otherDesc) return showToast('⚠️ Say what the "Other" amount is for');
+
+  setLoading(true, 'Submitting claim...');
+  try {
+    const me = String(currentUser.id||''), mine = (await DATA_getExpenses()).filter(r=>String(r.empId)===me);
+    const existing = editing ? mine.find(r=>String(r.id)===_expFormId) : null;
+    if (editing && !existing) throw new Error('This claim could not be found — close and reopen the Expenses tab');
+    if (existing && expStatusOf(existing)==='Approved') throw new Error('This claim has already been approved and cannot be changed');
+    if (mine.some(r=>String(r.date||'')===date && String(r.id)!==_expFormId && expStatusOf(r)!=='Rejected'))
+      throw new Error('You already have a claim for '+expDayLabel(date)+' — open that one to change it');
+    // Always re-read the day's trail at the moment of saving — a visit may have been logged since the form opened
+    const trail = await expDayTrail({id:currentUser.id, name:currentUser.name, isIsc:currentUser.role==='isc', sheet:activitySheetFor(currentUser)}, date);
+    const now = new Date().toISOString(), billCount = _expBills.length, billTotal = Math.round(expBillTotal()*100)/100;
+    const body = {
+      ...v, otherDesc, remarks, billCount, billTotal,
+      systemKm: trail.km, systemPoints: trail.points, route: trail.route,
+      flags: expComputeFlags({...v, billCount, billTotal}, trail).join(','),
+      status: 'Pending', approvedAmount: '', approverId: '', approverName: '', approverRemarks: '', decidedAt: '', updatedAt: now,
+    };
+    if (existing) await DATA_updateExpense(_expFormId, body);
+    else await DATA_addExpense({
+      id: _expFormId, empId: currentUser.id||'', empName: currentUser.name||'',
+      role: baseActivityRow('').role, asmId: currentUser.asmId||'', asmName: currentUser.asmName||'', region: currentUser.region||'',
+      date, ...body, createdAt: now,
+    });
+    showToast(existing ? '✅ Claim updated and sent for approval' : '✅ Claim submitted for approval');
+    closeModal('modal-expense');
+    renderExpenses();
+  } catch(e) { showToast('⚠️ '+e.message); }
+  finally { setLoading(false); }
+}
+
+// ── detail + approval ──
+async function openExpenseDetail(idx) {
+  const r = _expShown[idx]; if (!r) return;
+  _expDetail = r;
+  const body = document.getElementById('exp-detail-body');
+  const st = expStatusOf(r), mine = String(r.empId)===String(currentUser.id||''), km = Number(r.claimedKm)||0;
+  const canDecide = !mine && expCanDecide() && st==='Pending';
+  const line = (label, val, bold) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashed var(--border);font-size:13px${bold?';font-weight:700':''}"><span>${label}</span><span>${val}</span></div>`;
+  const badge = {Pending:'background:#fef3c7;color:#92400e', Approved:'background:#d1fae5;color:#065f46', Rejected:'background:#fee2e2;color:#991b1b'};
+  body.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+      <div><div class="modal-title">${escapeHtml(mine ? 'My claim' : (r.empName||'(no name)'))}</div>
+        <div class="modal-subtitle" style="margin-bottom:12px">📅 ${escapeHtml(expDayLabel(String(r.date||'')))}${mine?'':' · '+escapeHtml([r.role,r.region].filter(Boolean).join(' · '))}</div></div>
+      <span class="status-badge" style="${badge[st]}">${st}</span>
+    </div>
+    <div id="exp-detail-flags"></div>
+    <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:#1e3a8a">
+      <div>🛣️ Claimed <strong>${km?expKm(km)+' km':'no km'}</strong>${km?` · System when filed <strong>${Number(r.systemPoints)>1?expKm(r.systemKm)+' km':'—'}</strong> · ${expVarianceHtml(km, r.systemKm, r.systemPoints)}`:''}</div>
+      <div id="exp-detail-trail" style="font-size:12px;margin-top:6px;color:#475569">⏳ Re-checking the day's GPS trail...</div>
+    </div>
+    <div style="margin-bottom:12px">
+      ${line('Travelled by', escapeHtml(r.vehicle||'—'))}
+      ${km ? line(`Km — ${expKm(km)} × ₹${escapeHtml(String(r.kmRate||0))}`, expRs(r.kmAmount)) : ''}
+      ${Number(r.fare) ? line('Fare', expRs(r.fare)) : ''}
+      ${Number(r.allowance) ? line('Daily allowance', expRs(r.allowance)) : ''}
+      ${Number(r.lodging) ? line('Lodging', expRs(r.lodging)) : ''}
+      ${Number(r.other) ? line('Other'+(r.otherDesc?' — '+escapeHtml(r.otherDesc):''), expRs(r.other)) : ''}
+      ${line('Total claimed', expRs(r.total), true)}
+      ${st==='Approved' ? line('Approved'+(r.approverName?' by '+escapeHtml(r.approverName):''), expRs(r.approvedAmount), true) : ''}
+    </div>
+    ${r.remarks ? `<div style="font-size:13px;margin-bottom:12px">📝 ${escapeHtml(r.remarks)}</div>` : ''}
+    ${st!=='Pending' && r.approverRemarks ? `<div style="font-size:13px;margin-bottom:12px;color:${st==='Rejected'?'#991b1b':'#065f46'}">💬 ${escapeHtml(r.approverName||'Approver')}: ${escapeHtml(r.approverRemarks)}</div>` : ''}
+    <div id="exp-detail-bills" style="margin-bottom:12px"></div>
+    ${canDecide ? `
+      <div class="form-group"><label class="form-label">Amount to approve (₹)</label><input type="number" class="form-input" id="exp-appr-amount" min="0" step="1" inputmode="decimal" value="${Number(r.total)||0}"></div>
+      <div class="form-group"><label class="form-label">Remarks (needed to reject or to approve less)</label><textarea class="form-input" id="exp-appr-remarks" rows="2" maxlength="300"></textarea></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn-secondary" style="flex:1" onclick="decideExpense('Rejected')">❌ Reject</button>
+        <button class="btn-primary" style="flex:2" onclick="decideExpense('Approved')">✅ Approve</button>
+      </div>
+      <button class="btn-secondary" style="width:100%;margin-top:10px;color:var(--dark);border-color:var(--border)" onclick="closeModal('modal-expense-detail')">Close</button>`
+    : `<div style="display:flex;gap:10px">
+        <button class="btn-secondary" style="flex:1;color:var(--dark);border-color:var(--border)" onclick="closeModal('modal-expense-detail')">Close</button>
+        ${mine && st!=='Approved' && expCanClaim() ? `<button class="btn-primary" style="flex:2" onclick="openExpenseForm(${idx})">${st==='Rejected'?'✏️ Correct & resubmit':'✏️ Edit claim'}</button>` : ''}
+      </div>`}`;
+  const paintFlags = flags => {
+    const el = document.getElementById('exp-detail-flags'); if (!el) return;
+    el.innerHTML = flags.length ? `<div style="background:#fee2e2;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#991b1b;font-weight:600">${flags.map(f=>'⚠️ '+EXP_FLAG_TEXT[f]).join('<br>')}</div>` : '';
+  };
+  paintFlags(expFlags(r));
+  openModal('modal-expense-detail');
+
+  // Bills and the live trail load behind the open sheet; each checks the same claim is still showing.
+  if (Number(r.billCount)) fetchInvoices(String(r.id)).then(list=>{
+    const el = document.getElementById('exp-detail-bills'); if (!el || _expDetail!==r || !list.length) return;
+    el.innerHTML = `<div class="form-label">Bills · ${expRs(list.reduce((s,b)=>s+(Number(b.extract&&b.extract.total_amount)||0),0))} read from ${list.length}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${list.map(b=>`<div style="text-align:center;font-size:11px">${invoiceThumb(b.key)}<div>${Number(b.extract&&b.extract.total_amount)?expRs(b.extract.total_amount):'?'}</div></div>`).join('')}</div>`;
+  }).catch(()=>{});
+  try {
+    const trail = await expDayTrail(expWhoOf(r), String(r.date||''));
+    const el = document.getElementById('exp-detail-trail'); if (!el || _expDetail!==r) return;
+    const stops = trail.stops.map(s=>`<div>${s.t?_actTime(new Date(s.t).toISOString())+' — ':''}${escapeHtml(s.label)}${s.pt?'':s.late?' <span style="color:#b45309">(keyed in later — not counted)</span>':' <span style="color:#b45309">(no GPS)</span>'}</div>`).join('');
+    el.innerHTML = `<div style="color:#1e3a8a">System km now: <strong>${trail.points>1?expKm(trail.km)+' km':'not available'}</strong>${km && trail.points>1?' · '+expVarianceHtml(km, trail.km, trail.points):''} · ${trail.points} GPS point${trail.points===1?'':'s'}</div>
+      <div style="margin-top:6px">${stops || 'No attendance or visits found for that day'}${EXP_RETURN_LEG && trail.points>1 ? '<div>↩ back to the first point</div>' : ''}</div>`;
+    if (st==='Pending') paintFlags(expComputeFlags(r, trail));   // a pending claim is judged on today's facts
+  } catch(e) {
+    const el = document.getElementById('exp-detail-trail'); if (el && _expDetail===r) el.textContent = 'The GPS trail could not be re-checked ('+e.message+')';
+  }
+}
+async function decideExpense(decision) {
+  const r = _expDetail;
+  if (!r || !expCanDecide() || String(r.empId)===String(currentUser.id||'')) return;
+  const total = Number(r.total)||0, remarks = gv('exp-appr-remarks').trim();
+  const amount = decision==='Approved' ? expNum(gv('exp-appr-amount')) : 0;
+  if (decision==='Rejected' && !remarks) return showToast('⚠️ Say why the claim is rejected');
+  if (decision==='Approved') {
+    if (amount <= 0) return showToast('⚠️ Enter the amount to approve, or reject the claim');
+    if (amount > total) return showToast('⚠️ The approved amount cannot be more than the claim');
+    if (amount < total && !remarks) return showToast('⚠️ Say why less than the claim is approved');
+  }
+  setLoading(true, decision==='Approved' ? 'Approving...' : 'Rejecting...');
+  try {
+    const fresh = (await DATA_getExpenses()).find(x=>String(x.id)===String(r.id));
+    if (!fresh) throw new Error('This claim could not be found — refresh the list');
+    if (expStatusOf(fresh)!=='Pending') throw new Error('This claim was already '+expStatusOf(fresh).toLowerCase()+(fresh.approverName?' by '+fresh.approverName:''));
+    if (String(fresh.updatedAt||'')!==String(r.updatedAt||'')) throw new Error('This claim was changed after you opened it — reopen it and check again');
+    await DATA_updateExpense(r.id, {status:decision, approvedAmount:decision==='Approved'?amount:0, approverId:currentUser.id||currentUser.username||'',
+      approverName:currentUser.name||currentUser.username||'', approverRemarks:remarks, decidedAt:new Date().toISOString()});
+    showToast(decision==='Approved' ? '✅ Claim approved' : '❌ Claim rejected');
+    closeModal('modal-expense-detail');
+    renderExpenses();
+  } catch(e) { showToast('⚠️ '+e.message); }
+  finally { setLoading(false); }
+}
+// One tap for everything on screen that is pending and carries no flag, at the full claimed amount.
+async function expApproveClean() {
+  if (!expCanDecide()) return;
+  const me = String(currentUser.id||'');
+  const ids = new Set(_expShown.filter(r=>expStatusOf(r)==='Pending' && !expFlags(r).length && String(r.empId)!==me).map(r=>String(r.id)));
+  if (!ids.size || !confirm(`Approve ${ids.size} claim${ids.size===1?'':'s'} with no flags at the full claimed amount?`)) return;
+  setLoading(true, 'Approving...');
+  let done = 0;
+  try {
+    const stamp = _expShown.reduce((m,r)=>{ m[String(r.id)] = String(r.updatedAt||''); return m; }, {});
+    const fresh = (await DATA_getExpenses()).filter(r=>ids.has(String(r.id)) && expStatusOf(r)==='Pending' && !expFlags(r).length && String(r.updatedAt||'')===stamp[String(r.id)]);
+    for (const r of fresh) {
+      try {
+        await DATA_updateExpense(r.id, {status:'Approved', approvedAmount:Number(r.total)||0, approverId:currentUser.id||currentUser.username||'',
+          approverName:currentUser.name||currentUser.username||'', approverRemarks:'', decidedAt:new Date().toISOString()});
+        done++;
+      } catch(e) { console.warn('Approve failed for '+r.id+':', e.message); }
+    }
+    showToast(done < ids.size ? `✅ ${done} approved · ${ids.size-done} skipped (changed since, or could not be saved)` : `✅ ${done} claim${done===1?'':'s'} approved`);
+  } catch(e) { showToast('⚠️ '+e.message); }
+  finally { setLoading(false); renderExpenses(); }
+}
+function exportExpenses() {
+  if (!_expShown.length) return showToast('⚠️ No claims to export');
+  const headers = ['Date','Employee','Role','Region','ASM','Travelled by','Claimed km','System km','GPS points','Km difference','Km rate (₹)','Km amount (₹)',
+    'Fare (₹)','Daily allowance (₹)','Lodging (₹)','Other (₹)','Other for','Total claimed (₹)','Bills','Bills total read (₹)','Flags','Status',
+    'Approved (₹)','Decided by','Decision remarks','Decided at','Remarks','Route','Filed at'];
+  const n = v => Number(v)||0;
+  const rows = [..._expShown].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || String(a.empName||'').localeCompare(String(b.empName||''))).map(r=>[
+    r.date||'', r.empName||'', r.role||'', r.region||'', r.asmName||'', r.vehicle||'', n(r.claimedKm), n(r.systemPoints)>1 ? n(r.systemKm) : '', n(r.systemPoints),
+    n(r.claimedKm) && n(r.systemPoints)>1 ? Math.round((n(r.claimedKm)-n(r.systemKm))*10)/10 : '', n(r.kmRate), n(r.kmAmount),
+    n(r.fare), n(r.allowance), n(r.lodging), n(r.other), r.otherDesc||'', n(r.total), n(r.billCount), n(r.billTotal),
+    expFlags(r).map(f=>EXP_FLAG_TEXT[f]).join('; '), expStatusOf(r), expStatusOf(r)==='Approved' ? n(r.approvedAmount) : '',
+    r.approverName||'', r.approverRemarks||'', r.decidedAt||'', r.remarks||'', r.route||'', r.createdAt||'']);
+  exportToExcel([headers, ...rows], `MRF_Expenses_${_expView==='team'?'Team':'Mine'}_${gv('exp-month')||'all'}.csv`);
 }
 
 // ══════════════════════════════════════════════
