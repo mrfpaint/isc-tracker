@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.98</div>
+        <div class="auth-tagline">FIELD ONE · v4.99</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -6802,7 +6802,13 @@ function gpsGetPosition() {
 }
 // Asks why there is no location. Returns the reason, or '' if the person cancelled or typed too little.
 function gpsAskReason(what, why) {
-  const r = prompt(`📍 Location could not be captured${why?' ('+why+')':''}.\n\nTap Cancel, switch Location on (or step outdoors) and try again.\n\nIf it really cannot be captured, type the reason to save this ${what} without it:`, '');
+  // v4.99: a refused permission is not fixed by "switch Location on" — the phone's Location can be on and
+  // Chrome still refuses, because Location is blocked for this site or for the Chrome app itself. Say where.
+  const denied = /denied|blocked/i.test(why||'');
+  const fix = denied
+    ? `Chrome is not allowed to use Location on this phone. Tap Cancel, then:\n\n1) Tap the icon to the left of the web address → Permissions → Location → Allow.\n2) If that is not there: phone Settings → Apps → Chrome → Permissions → Location → Allow.\n\nThen tap again.`
+    : `Tap Cancel, switch Location on (or step outdoors) and try again.`;
+  const r = prompt(`📍 Location could not be captured${why?' ('+why+')':''}.\n\n${fix}\n\nIf it really cannot be captured, type the reason to save this ${what} without it:`, '');
   const reason = String(r||'').trim();
   if (r !== null && reason.length < 5) showToast('⚠️ Type a proper reason (at least 5 letters), or try the location again');
   return reason.length >= 5 ? reason.slice(0,120) : '';
@@ -10396,7 +10402,7 @@ async function markAttendance(status) {
       } else {
         setLoading(false);
         const reason = gpsAskReason('attendance', gpsErrorHelp(gpsErr, false).short);
-        if (!reason) throw new Error('Attendance not marked — switch Location on and tap again');
+        if (!reason) throw new Error('Attendance not marked — location is needed; allow it and tap again');
         record.gps = GPS_NO_FIX + reason;
         record.checkInTime = nowTimeStr(); record.createdAt = new Date().toISOString();
         setLoading(true, 'Marking attendance...');
@@ -10615,7 +10621,7 @@ async function markSelfAttendance(status) {
       } else {
         setLoading(false);
         const reason = gpsAskReason('attendance', gpsErrorHelp(gpsErr, false).short);
-        if (!reason) throw new Error('Attendance not marked — switch Location on and tap again');
+        if (!reason) throw new Error('Attendance not marked — location is needed; allow it and tap again');
         record.gps = GPS_NO_FIX + reason;
         record.checkInTime = nowTimeStr(); record.createdAt = new Date().toISOString();
         setLoading(true, 'Marking attendance...');
