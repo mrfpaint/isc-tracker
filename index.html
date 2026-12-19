@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v4.99</div>
+        <div class="auth-tagline">FIELD ONE · v5.00</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -5905,7 +5905,8 @@ async function expSyncMyDays() {
       .filter(d=>d>=from && d<today && !have.has(d)).sort();
     let made = 0;
     for (const d of open) { await DATA_addExpense(expNewClaim(d, vehicle, expTrailOn(day, d, null), null)); made++; }
-    _expToday = {date:today, trail:expTrailOn(day, today, null), closed:have.has(today), made, vehicle};
+    const todayRow = mine.find(r=>String(r.date||'')===today) || null;   // v5.00: Reopen Day needs the claim itself
+    _expToday = {date:today, trail:expTrailOn(day, today, null), closed:have.has(today), made, vehicle, row:todayRow};
     return _expToday;
   } finally { _expSyncBusy = false; }
 }
@@ -5929,7 +5930,9 @@ function expLaunchCheck() {
 function expTodayHtml(t) {
   const box = (bg, bd, inner) => `<div style="background:${bg};border:1.5px solid ${bd};border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px">${inner}</div>`;
   if (!t) return box('#f9fafb','var(--border)','Today\'s expense day could not be checked — pull the tab open again when you are online.');
-  if (t.closed) return box('#ecfdf5','#6ee7b7','<strong style="color:#065f46">🏁 Today is closed.</strong> The claim is in the list below — open it to add fares or bills.');
+  if (t.closed) return box('#ecfdf5','#6ee7b7','<strong style="color:#065f46">🏁 Today is closed.</strong> The claim is in the list below — open it to add fares or bills.'
+    + (t.row && expStatusOf(t.row)==='Pending' ? `<button onclick="expReopenDay()" style="width:100%;margin-top:10px;padding:10px;background:white;color:#065f46;border:1.5px solid #6ee7b7;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif">↩️ Reopen Day</button>
+    <div style="font-size:11px;margin-top:6px;color:#475569">Closed too early? Reopen today, carry on, and close it again when you finish.</div>` : ''));
   const tr = t.trail;
   if (!['Present','Half Day'].includes(tr.attStatus))
     return box('#f9fafb','var(--border)', tr.attStatus ? `Today is marked <strong>${escapeHtml(tr.attStatus)}</strong> — there is no expense day.`
@@ -6092,6 +6095,29 @@ async function confirmCloseDay() {
     LDB.set('exp_vehicle', vehicle);
     closeModal('modal-expense-close');
     showToast(`🏁 Day closed — ${trail.points>1?expKm(trail.km)+' km':'km not available'} · claim ${expRs(rec.total)} created`);
+    renderExpenses();
+  } catch(e) { showToast('⚠️ '+e.message); }
+  finally { setLoading(false); }
+}
+// v5.00: Reopen Day. A day closed too early (a mis-tap, or closed before the last visit) can be opened again
+// by the person themself — TODAY only, and only while the claim is still Pending. The claim is not deleted:
+// it is marked Purged (hidden app-wide, like every other tombstone) and its id is moved aside, so the row
+// stays in the Expenses sheet as a record and the next Close Day can use the day's id again.
+async function expReopenDay() {
+  if (!expCanClaim()) return;
+  const date = todayStr(), me = String(currentUser.id||'');
+  if (!confirm('Reopen today?\n\nThe claim made when you closed the day is cancelled. Close the day again when you finish — fares, bills and remarks you added to it will have to be added again.')) return;
+  setLoading(true, 'Reopening the day...');
+  try {
+    const r = (await expFetchMineStrict()).find(x=>String(x.date||'')===date);
+    if (!r) throw new Error('Today is not closed');
+    if (expStatusOf(r)!=='Pending') throw new Error('This claim has already been '+expStatusOf(r).toLowerCase()+' — it cannot be reopened');
+    const now = new Date(), oldId = String(r.id);
+    const note = ('Reopened by '+(currentUser.name||'user')+' on '+now.toLocaleString('en-IN')+(r.remarks?' · '+r.remarks:'')).slice(0,300);
+    if (isConfigured()) await sheetsUpdate(EXPENSES_SHEET, 'id', oldId, {id: oldId+'_void'+now.getTime().toString(36), status:'Purged', remarks:note, updatedAt:now.toISOString()});
+    LDB.set('expenses', LDB.arr('expenses').filter(x=>String(x.id)!==oldId));
+    _expToday = null;
+    showToast('↩️ Today is open again — close it when you finish');
     renderExpenses();
   } catch(e) { showToast('⚠️ '+e.message); }
   finally { setLoading(false); }
