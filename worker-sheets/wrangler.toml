@@ -1,0 +1,23 @@
+name = "mrf-isc-tracker"
+main = "src/index.js"
+compatibility_date = "2026-07-01"
+
+# D1 database for the Sheets -> D1 migration (see MIGRATION_PLAN_D1.md)
+# Create with: dashboard -> Storage & Databases -> D1 -> "fieldone", then paste its id.
+[[d1_databases]]
+binding = "DB"
+database_name = "fieldone"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+SHEET_ID = "1btcPvNfUx_9GJOmAPH48UmwXknFQtZg-1r5NBjN0rCY"
+GOOGLE_CLIENT_ID = "1017860705654-v5tesbnrmo9op738oql4d07inhoqn1ef.apps.googleusercontent.com"
+# Migration switch: sheets (today's behaviour) -> dual (mirror writes to D1) -> d1 (D1 authoritative)
+MODE_DEFAULT = "sheets"
+# Per-table override for gradual cutover, e.g. {"Dealers":"d1","Influencers":"d1"}
+MODE_OVERRIDES = "{}"
+
+# Secrets (NEVER in this file — set in dashboard Settings -> Variables and Secrets):
+#   GOOGLE_CLIENT_SECRET   (from the old worker source)
+#   GOOGLE_REFRESH_TOKEN   (from the old worker source)
+#   ADMIN_TOKEN            (invent a long random string; guards /admin/backfill and /admin/verify)
