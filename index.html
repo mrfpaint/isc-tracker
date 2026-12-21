@@ -294,7 +294,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v5.00</div>
+        <div class="auth-tagline">FIELD ONE · v5.01</div>
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -2357,6 +2357,54 @@ async function adminEnsureAttendanceSheet() {
 // a server-side API key/secret (e.g. appending rows) rather than the
 // client-side Google API key alone.
 const WORKER_URL = 'https://mrf-isc-tracker.jofran81.workers.dev';
+
+// ── v5.01: SIGN-IN THROUGH THE WORKER ─────────────────────────────────────────
+// The worker checks the password and returns a token; every later call to the worker carries it.
+// This lets the worker refuse anyone who has not signed in and stop sending the password column.
+// The token is kept in memory only (the app asks for a sign-in each time it is opened anyway).
+// Against an older worker with no /auth/login, serverLogin() returns null and the sign-in screens
+// fall back to checking the password on the phone, exactly as before.
+let _authToken = null;
+const _plainFetch = window.fetch.bind(window);
+window.fetch = function(input, init) {
+  try {
+    const url = typeof input === 'string' ? input : ((input && input.url) || '');
+    if (_authToken && url.indexOf(WORKER_URL + '/') === 0) {
+      const opts = {...(init||{})};
+      const h = new Headers(opts.headers || {});
+      h.set('Authorization', 'Bearer ' + _authToken);
+      opts.headers = h;
+      return _plainFetch(input, opts).then(resp => { if (resp.status === 401) authExpired(); return resp; });
+    }
+  } catch(_) {}
+  return _plainFetch(input, init);
+};
+
+// The worker no longer accepts the token (it lasts 7 days): back to the sign-in screen.
+function authExpired() {
+  if (!_authToken) return;
+  _authToken = null;
+  try { if (currentUser) { doSignOut(); showToast('⚠️ Your sign-in has expired — please sign in again'); } } catch(_) {}
+}
+
+// kind: 'isc' | 'bdo' (STs then BDOs) | 'asm' | 'rsm' (also NSH / SH / NH) | 'admin'
+// Returns {ok:true,id,table} · {ok:false,inactive} when the worker rejected the credentials ·
+// null when the worker could not be asked (offline, or an older worker) → caller uses the old check.
+async function serverLogin(kind, username, password) {
+  _authToken = null;
+  try {
+    const resp = await _plainFetch(WORKER_URL + '/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, username, password })
+    });
+    const d = await resp.json().catch(()=>null);
+    if (resp.ok && d && d.ok && d.token) { _authToken = d.token; return { ok:true, id:String(d.id), table:d.table }; }
+    if ((resp.status === 401 || resp.status === 403) && d && (d.error === 'invalid' || d.error === 'inactive')) return { ok:false, inactive: d.error === 'inactive' };
+    return null;
+  } catch(_) { return null; }
+}
+// True for the row the worker signed in (Admins rows have no id, so the username stands in).
+const isLoginRow = (srv, r) => String(r.id || r.username || '') === srv.id;
 const PHOTOS_WORKER_URL = 'https://mrf-photos.jofran81.workers.dev';   // site-photo storage + AI verification
 // Separate AI worker (worker-ai/ in this repo) — deploy with wrangler, then update if the URL differs.
 const AI_WORKER_URL = 'https://mrf-ai.jofran81.workers.dev';
@@ -2601,12 +2649,22 @@ async function changeISCPassword() {
   const alertEl = document.getElementById('cp-alert');
   alertEl.innerHTML = '';
   if (!cur || !nw || !cf) { alertEl.innerHTML=`<div class="alert alert-error">⚠️ All fields are required.</div>`; return; }
-  if (currentUser.password !== cur) { alertEl.innerHTML=`<div class="alert alert-error">❌ Current password is incorrect.</div>`; return; }
+  // v5.01: signed in through the worker → the worker checks the current password and saves the new one
+  if (!_authToken && currentUser.password !== cur) { alertEl.innerHTML=`<div class="alert alert-error">❌ Current password is incorrect.</div>`; return; }
   if (nw.length < 4) { alertEl.innerHTML=`<div class="alert alert-error">⚠️ New password must be at least 4 characters.</div>`; return; }
   if (nw !== cf) { alertEl.innerHTML=`<div class="alert alert-error">❌ New passwords do not match.</div>`; return; }
   setLoading(true, 'Updating password...');
   try {
-    await DATA_updateISC(currentUser.id, {password: nw});
+    if (_authToken) {
+      const resp = await fetch(`${WORKER_URL}/auth/change-password`, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({current:cur, next:nw})
+      });
+      if (resp.status === 403) { alertEl.innerHTML=`<div class="alert alert-error">❌ Current password is incorrect.</div>`; return; }
+      const d = await resp.json().catch(()=>null);
+      if (!resp.ok || (d && d.error)) throw new Error((d && d.error && (d.error.message || d.error)) || ('HTTP '+resp.status));
+    } else {
+      await DATA_updateISC(currentUser.id, {password: nw});
+    }
     currentUser.password = nw;
     LDB.set('currentUser', currentUser);
     document.getElementById('cp-current').value='';
@@ -3489,9 +3547,12 @@ async function doLogin() {
   if (!u||!p) return showAlert('alert-login','Please enter username and password.','error');
   setLoading(true,'Checking credentials...');
   try {
+    const srv = isConfigured() ? await serverLogin('isc', u, p) : null;
+    if (srv && !srv.ok) { showAlert('alert-login', srv.inactive ? 'Your account has been deactivated. Please contact your ASM.' : 'Invalid username or password. Contact your ASM if you are new.','error'); return; }
     const {rec:isc, live} = await loginLookup(DATA_getISCs, 'iscs',
-      i=>(i.username||'').toLowerCase()===u && (i.password||'').toLowerCase()===p);
+      srv ? (i=>isLoginRow(srv,i)) : (i=>(i.username||'').toLowerCase()===u && (i.password||'').toLowerCase()===p));
     if (isc) {
+      if (srv && !isc.password) isc.password = p;   // the worker no longer sends it; kept on this phone for offline sign-in
       if (String(isc.status)==='Inactive') { showAlert('alert-login','Your account has been deactivated. Please contact your ASM.','error'); return; }
       currentUser = { ...isc, role:'isc',
         dealerCodes:String(isc.dealerCodes||''), region:String(isc.region||''),
@@ -3517,8 +3578,11 @@ async function doHeadLogin(kind) {   // kind: 'nsh' | 'shnh'
   if (!u||!p) return showAlert(alertId,'Please enter credentials.','error');
   setLoading(true,'Signing in...');
   try {
+    const srv = isConfigured() ? await serverLogin('rsm', u, p) : null;
+    if (srv && !srv.ok) { showAlert(alertId,'Invalid credentials.','error'); return; }
     const rsms = isConfigured() ? await DATA_getRSMs() : LDB.arr('rsms');
-    const hit = rsms.find(r=>(r.username||'').toLowerCase()===u&&(r.password||'').toLowerCase()===p&&String(r.status||'Active').toLowerCase()!=='inactive');
+    const hit = rsms.find(r=>(srv ? isLoginRow(srv,r) : ((r.username||'').toLowerCase()===u&&(r.password||'').toLowerCase()===p))&&String(r.status||'Active').toLowerCase()!=='inactive');
+    if (hit && srv && !hit.password) hit.password = p;
     const zone = hit ? headZoneOf(hit) : null;
     const wanted = kind==='nsh' ? zone==='ALL' : (zone && zone!=='ALL');
     if (hit && wanted) {
@@ -3543,9 +3607,12 @@ async function doASMLogin() {
   setLoading(true,'Signing in...');
   try {
     // v4.62: an Inactive row (relieved, or closed by a role change) must not be able to sign in here
+    const srv = isConfigured() ? await serverLogin('asm', u, p) : null;
+    if (srv && !srv.ok) { showAlert('alert-asm-login','Invalid ASM credentials.','error'); return; }
     const {rec:asm, live} = await loginLookup(DATA_getASMs, 'asms',
-      a=>(a.username||'').toLowerCase()===u && (a.password||'').toLowerCase()===p && String(a.status||'Active').toLowerCase()!=='inactive');
+      a=>(srv ? isLoginRow(srv,a) : ((a.username||'').toLowerCase()===u && (a.password||'').toLowerCase()===p)) && String(a.status||'Active').toLowerCase()!=='inactive');
     if (asm) {
+      if (srv && !asm.password) asm.password = p;
       if (live) cacheLoginRecord('asms', asm);
       currentUser={...asm,role:'asm'}; launchApp(); return;
     }
@@ -3561,9 +3628,12 @@ async function doRSMLogin() {
   setLoading(true,'Signing in...');
   try {
     // v4.62: an Inactive row (relieved, or closed by a role change) must not be able to sign in here
+    const srv = isConfigured() ? await serverLogin('rsm', u, p) : null;
+    if (srv && !srv.ok) { showAlert('alert-rsm-login','Invalid RSM credentials.','error'); return; }
     const {rec:rsm, live} = await loginLookup(()=>sheetsGet('RSMs'), 'rsms',
-      r=>(r.username||'').toLowerCase()===u && (r.password||'').toLowerCase()===p && String(r.status||'Active').toLowerCase()!=='inactive');
+      r=>(srv ? isLoginRow(srv,r) : ((r.username||'').toLowerCase()===u && (r.password||'').toLowerCase()===p)) && String(r.status||'Active').toLowerCase()!=='inactive');
     if (rsm) {
+      if (srv && !rsm.password) rsm.password = p;
       if (live) cacheLoginRecord('rsms', rsm);
       currentUser={...rsm,role:'rsm'}; launchApp(); return;
     }
@@ -3579,6 +3649,8 @@ async function doAdminLogin() {
   setLoading(true,'Signing in...');
   try {
     // 1) Try central admin list from the Google Sheet (sheet name: Admins)
+    // v5.01: the worker checks the password when it can; the built-in fallback below is unchanged
+    const srv = await serverLogin('admin', u, p);
     let admins = [];
     try { admins = (await sheetsGet('Admins')).filter(a=>String(a.username||'').trim() && String(a.status||'Active')!=='Inactive'); }
     catch(e) { console.warn('Admins sheet not reachable:', e.message); }
@@ -3587,7 +3659,9 @@ async function doAdminLogin() {
       if (!LDB.arr('admins').length) LDB.set('admins',[{username:'admin',password:'admin123',name:'System Admin',role:'admin'}]);
       admins = LDB.arr('admins');
     }
-    const admin = admins.find(a=>(a.username||'').toLowerCase().trim()===u && String(a.password||'').trim()===p);
+    const admin = (srv && srv.ok)
+      ? admins.find(a=>isLoginRow(srv,a))
+      : admins.find(a=>(a.username||'').toLowerCase().trim()===u && String(a.password||'').trim()===p);
     if (admin) {
       const isViewer = String(admin.role||'').trim().toLowerCase()==='viewer';
       currentUser = {...admin, role:'admin', viewOnly:isViewer};   // viewer = admin eyes, no hands
@@ -3613,7 +3687,22 @@ async function doBDOLogin() {
   const cacheInto = (key,rec) => { const arr=LDB.arr(key); const idx=arr.findIndex(x=>x.id===rec.id); if(idx>-1) arr[idx]={...rec}; else arr.push({...rec}); LDB.set(key,arr); };
   try {
     let remoteChecked = false;
-    if (isConfigured()) {
+    const srv = isConfigured() ? await serverLogin('bdo', u, p) : null;
+    if (srv && !srv.ok) { showAlert('alert-bdo-login','Invalid credentials. Username = Emp No, Password = Emp No.','error'); return; }
+    if (srv) {
+      // v5.01: the worker has already checked the password and says which sheet the person is in
+      try {
+        const isST = srv.table === 'STs';
+        const rec = (await sheetsGet(srv.table)).find(x=>isLoginRow(srv,x) && isActive(x));
+        remoteChecked = true;
+        if (rec) {
+          if (!rec.password) rec.password = p;
+          cacheInto(isST ? 'sts_login' : 'bdos_login', rec);
+          currentUser = {...rec, empRole:(rec.role||(isST?'ST':'BDO')).toUpperCase(), role:'bdo', isST};
+          launchApp(); return;
+        }
+      } catch(e) { console.warn('Login: Sheets unreachable, falling back to local cache —', e.message); }
+    } else if (isConfigured()) {
       try {
         // STs first, then BDOs — if the same emp no somehow exists in both, the ST mapping wins
         const sts  = await sheetsGet('STs');
@@ -3640,6 +3729,7 @@ async function doBDOLogin() {
 // Clears the logged-in user, returns to the role-selection screen, and blanks out the login form fields.
 function doSignOut() {
   currentUser=null;
+  _authToken=null;
   _headRsmIds=null;   // clear NSH/SH/NH zone-scope cache
   showScreen('screen-login');
   sv('login-username',''); sv('login-password','');
@@ -8355,8 +8445,8 @@ async function saveISC() {
 
   // MODE: Create new ISC or Edit existing
   const name=gv('isc-name').trim(),empNo=gv('isc-empno').trim(),phone=gv('isc-phone').trim(),email=gv('isc-email').trim(),
-        username=gv('isc-username').trim()||empNo,password=gv('isc-password').trim()||empNo;
-  if (!name||!phone||!email||!username||!password||!region) return showToast('⚠️ Please fill Name, Phone, Email, Username, Password and Region');
+        username=gv('isc-username').trim()||empNo,password=gv('isc-password').trim()||(editId?'':empNo);   // v5.01: left blank on an edit = keep the current password
+  if (!name||!phone||!email||!username||(!password&&!editId)||!region) return showToast('⚠️ Please fill Name, Phone, Email, Username, Password and Region');
   if (!editId && !gv('isc-asm')) return showToast('⚠️ Please select the ASM this ISC reports to');
   setLoading(true,'Saving ISC account...');
   try {
@@ -8364,7 +8454,7 @@ async function saveISC() {
     const st=sts.find(s=>s.id===stId),bdo=bdos.find(b=>b.id===bdoId);
     const owner = await selectedASMFields('isc-asm');   // chosen "Reports to" ASM (create + edit)
     if (editId) {
-      await DATA_updateISC(editId,{name,empNo,phone,email,username,password,stId,stName:st?.name||'',bdoId,bdoName:bdo?.name||'',region,dealerCodes,...(owner||{})});
+      await DATA_updateISC(editId,{name,empNo,phone,email,username,...(password?{password}:{}),stId,stName:st?.name||'',bdoId,bdoName:bdo?.name||'',region,dealerCodes,...(owner||{})});
       showToast('✅ ISC account updated!');
       auditLog('ISC record edited', name, `ST: ${st?.name||'—'} · BDO: ${bdo?.name||'—'}`);
     } else {
@@ -9103,7 +9193,7 @@ async function saveAsm() {
   const name=gv('asm-name').trim(),email=gv('asm-email').trim(),phone=gv('asm-phone').trim(),username=gv('asm-username').trim(),password=gv('asm-password').trim();
   const rsmId=gv('asm-rsm-select');
   const editId=gv('asm-edit-id');
-  if (!name||!email||!phone||!username||!password) return showToast('⚠️ All fields required');
+  if (!name||!email||!phone||!username||(!password&&!editId)) return showToast('⚠️ All fields required');   // v5.01: blank password on an edit = keep the current one
   setLoading(true,'Saving ASM...');
   try {
     const asms=await DATA_getASMs();
@@ -9113,7 +9203,7 @@ async function saveAsm() {
     if (editId) {
       // Edit mode — patch the row; if the name changed, refresh the denormalized asmName everywhere
       const orig = _asmAdminCache.find(x=>String(x.id)===String(editId));
-      await sheetsUpdate('ASMs','id',editId,{name,email,phone,username,password,rsmId:rsmId||'',rsmName:rsm?.name||''});
+      await sheetsUpdate('ASMs','id',editId,{name,email,phone,username,...(password?{password}:{}),rsmId:rsmId||'',rsmName:rsm?.name||''});
       if (orig && String(orig.name||'')!==name) {
         try {
           await bulkReassign('Users','asmId',editId,{asmName:name});
@@ -9121,7 +9211,7 @@ async function saveAsm() {
           await bulkReassign('BDOs','asmId',editId,{asmName:name});
         } catch(e){ console.warn('asmName propagation failed:', e.message); }
       }
-      auditLog('ASM record edited', name, orig&&orig.password!==password ? 'incl. password change' : '');
+      auditLog('ASM record edited', name, orig&&password&&orig.password!==password ? 'incl. password change' : '');
       closeModal('modal-asm');renderAsmList();
       showToast('✅ ASM updated!'); return;
     }
@@ -9210,8 +9300,8 @@ async function saveST() {
   const username=gv('st-username').trim(),password=gv('st-password').trim();
   const role=gv('st-role')||'ST', region=gv('st-region'), asmId=gv('st-asm-select');
   if (!name) return showToast('⚠️ Name required');
-  if (!username||!password) return showToast('⚠️ Username and password required for ST login');
   const editId = gv('st-edit-id');
+  if (!username||(!password&&!editId)) return showToast('⚠️ Username and password required for ST login');   // v5.01: blank password on an edit = keep the current one
   setLoading(true,'Saving ST...');
   try {
     const takenBy = await stBdoUsernameTaken(username, editId);
@@ -9221,7 +9311,7 @@ async function saveST() {
     if (editId) {
       // Edit mode — patch the row; if the name changed, refresh the denormalized stName on their ISCs
       const orig = _stAdminCache.find(x=>String(x.id)===String(editId));
-      await sheetsUpdate('STs','id',editId,{name,email,phone,username,password,empNo:username,role,region,asmId:asmId||'',asmName:asm?.name||''});
+      await sheetsUpdate('STs','id',editId,{name,email,phone,username,...(password?{password}:{}),empNo:username,role,region,asmId:asmId||'',asmName:asm?.name||''});
       if (orig && String(orig.name||'')!==name) { try { await bulkReassign('Users','stId',editId,{stName:name}); } catch(e){ console.warn('stName propagation failed:', e.message); } }
       closeModal('modal-st');renderSTList();
       showToast('✅ ST updated!'); return;
@@ -9242,8 +9332,8 @@ async function saveBDO() {
   const username=gv('bdo-username').trim(),password=gv('bdo-password').trim();
   const role=gv('bdo-role')||'bdo', region=gv('bdo-region'), location=gv('bdo-location').trim(), asmId=gv('bdo-asm-select');
   if (!name) return showToast('⚠️ Name required');
-  if (!username||!password) return showToast('⚠️ Username and password required for BDO login');
   const editId = gv('bdo-edit-id');
+  if (!username||(!password&&!editId)) return showToast('⚠️ Username and password required for BDO login');   // v5.01: blank password on an edit = keep the current one
   setLoading(true,'Saving BDO...');
   try {
     const takenBy = await stBdoUsernameTaken(username, editId);
@@ -9253,7 +9343,7 @@ async function saveBDO() {
     if (editId) {
       // Edit mode — patch the row; if the name changed, refresh the denormalized bdoName on their ISCs
       const orig = _bdoAdminCache.find(x=>String(x.id)===String(editId));
-      await sheetsUpdate('BDOs','id',editId,{name,email,phone,username,password,empNo:username,role,region,location,asmId:asmId||'',asmName:asm?.name||''});
+      await sheetsUpdate('BDOs','id',editId,{name,email,phone,username,...(password?{password}:{}),empNo:username,role,region,location,asmId:asmId||'',asmName:asm?.name||''});
       if (orig && String(orig.name||'')!==name) { try { await bulkReassign('Users','bdoId',editId,{bdoName:name}); } catch(e){ console.warn('bdoName propagation failed:', e.message); } }
       closeModal('modal-bdo');renderBDOList();
       showToast('✅ BDO updated!'); return;
