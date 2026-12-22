@@ -6,7 +6,11 @@
 //   Secrets        : GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, ADMIN_TOKEN
 //   Bindings       : DB -> D1 database "fieldone"
 //
-// Sign-in (build 2026-12-21.1-auth):
+// Read filtering:
+//   Plaintext var  : SCOPE_MODE "off" (default) = every read returns the whole table, as before;
+//                                "on" = a read carrying &as=<role>:<id> returns only that person's slice.
+//
+// Sign-in (build 2026-12-22.1-auth):
 //   Secrets        : AUTH_SECRET (long random string; signs the login tokens)
 //                    SERVICE_KEY (long random string; for scripts and other workers, sent as X-Service-Key)
 //   Plaintext var  : AUTH_MODE  "off" (default) = nothing is refused, exactly the old behaviour;
@@ -36,7 +40,7 @@ const CORS = {
   'Content-Type': 'application/json'
 };
 
-// Every app data sheet that migrates to a D1 table (PCM sheets migrate in a later phase).
+// The sheets that /admin/backfill and /admin/verify walk. NOT a routing list — see getMode().
 const DATA_TABLES = ['Users','STs','BDOs','ASMs','RSMs','Admins','Entries','Attendance',
   'ST_Visits','BDO_Visits','ASM_Visits','RSM_Visits','Dealers','Influencers','Painters'];
 
@@ -52,7 +56,7 @@ export default {
       // BUILD marker: bump the date/tag on EVERY worker change (any chat session), then after
       // pasting to the dashboard confirm /ping shows this exact build — instantly proves the
       // deployed code and worker-sheets/src/index.js in the project folder are the same version.
-      if (path === '/ping') return json({ status: 'ok', worker: 'mrf-isc-tracker', v: 5, build: '2026-12-21.2-att-scope', auth: authOn(env) ? 'on' : 'off' });
+      if (path === '/ping') return json({ status: 'ok', worker: 'mrf-isc-tracker', v: 5, build: '2026-12-22.1-auth', auth: authOn(env) ? 'on' : 'off', scope: scopeOn(env) ? 'on' : 'off' });
 
       // ── Sign-in ──────────────────────────────────────────────────────
       if (request.method === 'POST' && path === '/auth/login') return await handleLogin(await request.json(), env);
@@ -88,7 +92,10 @@ export default {
 
 function getMode(env, sheetName) {
   const name = String(sheetName || '').split('!')[0];
-  if (!DATA_TABLES.includes(name)) return 'sheets';   // legacy/unmigrated sheets (e.g. Attendance_All, PCM*) always come from Google
+  // EVERY table follows the mode, listed in DATA_TABLES or not. The app keeps adding tables (Expenses,
+  // RERALeads, AuditLog, ISC_Visits ...) that exist only in D1. Build 2026-12-21.1 sent any table not in
+  // DATA_TABLES to Google Sheets, where there is no such tab — Close Day, Leads and the audit log failed
+  // with "Unable to parse range" until it was rolled back. DATA_TABLES is only the backfill / verify list.
   try {
     const o = JSON.parse(env.MODE_OVERRIDES || '{}');
     if (o[name]) return o[name];
@@ -228,12 +235,12 @@ async function handleRead(url, env, enforce) {
     if (!headers.length) return json({ values: [] });
     if (range === '1:1') return json({ range: `${t}!1:1`, values: [headers] });
 
-    // Server-side scoping: the client sends &as=<role>:<id> and D1 returns only that
-    // viewer's slice — an ISC gets their ~40 entries instead of the whole 10k-row table.
+    // Server-side scoping (only with SCOPE_MODE "on"): the client sends &as=<role>:<id> and D1 returns
+    // only that viewer's slice — an ISC gets their ~40 entries instead of the whole 10k-row table.
     // Scope failures fail OPEN (full table) so a bad scope can never blank someone's app.
     let where = null;
     const asParam = url.searchParams.get('as') || '';
-    if (asParam.includes(':')) {
+    if (scopeOn(env) && asParam.includes(':')) {
       const role = asParam.slice(0, asParam.indexOf(':'));
       const id = asParam.slice(asParam.indexOf(':') + 1);
       try { where = await scopeWhereClause(env, t, role, id); } catch (_) { where = null; }
@@ -260,6 +267,10 @@ async function handleRead(url, env, enforce) {
    Mirrors the app's role model: ISC own rows · ST/SE own rows + ISCs via Users.stId · BDO/BDE own
    rows + ISCs via Users.bdoId · ASM own rows + ISCs / STs / BDOs via asmId · RSM, heads, admin all.
    NOTE: until the auth build, `as` is client-asserted — this is a bandwidth/perf feature first. */
+
+// Off unless the dashboard var SCOPE_MODE is "on": with it off every read returns the whole table and
+// the app filters it, exactly as the worker before 2026-12-21 did.
+function scopeOn(env) { return String(env.SCOPE_MODE || '').toLowerCase() === 'on'; }
 
 const SCOPED_TABLES = { Entries: 'isc', Attendance: 'isc', ST_Visits: 'emp', BDO_Visits: 'emp', ASM_Visits: 'emp', RSM_Visits: 'emp' };
 
