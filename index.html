@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- THE APP VERSION - bump it HERE and nowhere else. The sign-in screen shows this text, and the update
+     check on every phone reads only the first 4,000 bytes of this page looking for it, so it must stay
+     up here in the head (v5.02: it used to sit 60,000 bytes down, so no phone was ever offered an update). -->
+<meta name="app-version" content="FIELD ONE · v5.02">
 <title>MRF Vapocure FIELD ONE</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -294,7 +298,7 @@
       <div class="auth-logo-wrap">
         <div class="auth-logo">MRF</div>
         <div class="auth-brand">MRF<span>VAPOCURE</span> PAINTS</div>
-        <div class="auth-tagline">FIELD ONE · v5.01</div>
+        <div class="auth-tagline" id="app-version-tag">FIELD ONE</div><!-- text comes from <meta name="app-version"> at the top of the page -->
       </div>
       <div class="auth-title">Who are you?</div>
       <div class="auth-desc">Select your role to continue.</div>
@@ -2712,8 +2716,10 @@ function isConfigured() { const c=getConfig(); return !!(c.sheetId && c.apiKey);
 // "please refresh" campaign. This checks the deployed page for a newer "FIELD ONE · vX.YY"
 // tag (30-min interval + whenever the app returns to the foreground) and shows an
 // Update button. The ?upd= query busts every cache layer on reload.
+const APP_VERSION_TEXT = document.querySelector('meta[name="app-version"]')?.content || 'FIELD ONE';
+try { document.getElementById('app-version-tag').textContent = APP_VERSION_TEXT; } catch (_) {}
 function currentAppVersion() {
-  const m = (document.querySelector('.auth-tagline')?.textContent || '').match(/v(\d+)\.(\d+)/);
+  const m = APP_VERSION_TEXT.match(/v(\d+)\.(\d+)/);
   return m ? [Number(m[1]), Number(m[2])] : null;
 }
 async function checkForUpdate() {
