@@ -6,7 +6,7 @@
 <!-- THE APP VERSION - bump it HERE and nowhere else. The sign-in screen shows this text, and the update
      check on every phone reads only the first 4,000 bytes of this page looking for it, so it must stay
      up here in the head (v5.02: it used to sit 60,000 bytes down, so no phone was ever offered an update). -->
-<meta name="app-version" content="FIELD ONE · v5.06">
+<meta name="app-version" content="FIELD ONE · v5.07">
 <title>MRF Vapocure FIELD ONE</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -3861,7 +3861,7 @@ function launchApp() {
 function buildNav() {
   const nav = document.getElementById('bottom-nav');
   if (currentUser.role==='isc') {
-    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
+    nav.innerHTML = `<button class="nav-item active" onclick="switchTab('mysites',this)"><span class="nav-icon">🏗️</span><span>My Sites</span></button><button class="nav-item" onclick="switchTab('attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;
   } else if (currentUser.role==='asm') {
     nav.innerHTML = `<button class="nav-item active" onclick="switchTab('allsites',this)"><span class="nav-icon">📋</span><span>Sites</span></button><button class="nav-item" onclick="switchTab('myactivity',this)"><span class="nav-icon">🕒</span><span>My Activity</span></button><button class="nav-item" onclick="switchTab('myiscs',this)"><span class="nav-icon">👥</span><span>My ISCs</span></button><button class="nav-item" onclick="switchTab('myteam',this)"><span class="nav-icon">👨‍💼</span><span>My Team</span></button><button class="nav-item" onclick="switchTab('team-attendance',this)"><span class="nav-icon">📅</span><span>Attendance</span></button><button class="nav-item" onclick="switchTab('leads',this)"><span class="nav-icon">🏢</span><span>Leads</span></button><button class="nav-item" onclick="switchTab('activity',this)"><span class="nav-icon">🕵️</span><span>Activity</span></button><button class="nav-item" onclick="switchTab('expenses',this)"><span class="nav-icon">💰</span><span>Expenses</span></button><button class="nav-item" onclick="switchTab('reports',this)"><span class="nav-icon">📑</span><span>Reports</span></button><button class="nav-item" onclick="switchTab('dashboard',this)"><span class="nav-icon">📊</span><span>Dashboard</span></button><button class="nav-item" onclick="switchTab('profile',this)"><span class="nav-icon">👤</span><span>Profile</span></button>`;   // v4.74: ASMs get the Reports tab, scoped to their own team by loadActivityPeople
   } else if (currentUser.role==='bdo') {
@@ -5279,9 +5279,6 @@ function toggleMachineType() {
 
 // FAB handler for ST/BDO.
 function openActivityPicker() {
-  // v4.90: Work Along is for ST/BDO and managers — an ISC is the one being worked along with
-  const w = document.getElementById('picker-workalong-btn');
-  if (w) w.style.display = currentUser.role==='isc' ? 'none' : '';
   openModal('modal-activity-picker');
 }
 
@@ -5382,10 +5379,7 @@ async function saveActivityJoint() {
 // Opens the right form for the chosen activity type, blanked and dated today.
 async function openActivityForm(type) {
   closeModal('modal-activity-picker');
-  if (currentUser.role==='isc') {   // v4.90: an ISC's site visit is the full site form (saved to Entries); no Work Along
-    if (type === 'Site') { showNewEntryModal(); return; }
-    if (type === 'Work Along') return;
-  }
+  if (currentUser.role==='isc') { showNewEntryModal(); return; }   // v5.07: an ISC logs site visits only — the full site form (saved to Entries)
   if (type === 'Work Along') { openJointForm(); return; }
   if (type === 'Office') {
     ['ao-activity-id','ao-gps','ao-remarks'].forEach(id=>sv(id,''));
@@ -5863,7 +5857,7 @@ async function renderMyActivity() {
     if (df) shown = shown.filter(a=>a.visitDate && a.visitDate>=df);
     if (dt) shown = shown.filter(a=>a.visitDate && a.visitDate<=dt);
     _myActivityShown = shown;   // v4.92: what the list shows, for the Excel export
-    if (!shown.length) { el.innerHTML = emptyState('📋','No activity yet', isIsc ? 'Tap + to log a dealer, influencer, contractor or office visit. Site visits are under My Sites.' : 'Tap + to log a visit'); return; }
+    if (!shown.length) { el.innerHTML = emptyState('📋','No activity yet', isIsc ? 'Site visits are under My Sites. Tap + to log one.' : 'Tap + to log a visit'); return; }
 
     shown.sort((a,b)=>String(b.visitDate||'').localeCompare(String(a.visitDate||'')) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
     el.innerHTML = shown.map(a=>{
@@ -7157,10 +7151,12 @@ async function requireActivityGps(inputId, statusId, btnId, visitDate) {
   delete el.dataset.raw; el.value = GPS_NO_FIX + reason;
   return true;
 }
-// The "+" button opens the activity picker for everyone who logs field work (v4.90: ISCs included — their
-// Site choice opens the full site form, and Work Along is not offered to them).
+// The "+" button opens the activity picker for ST/BDO, ASM and RSM. v5.07: an ISC logs site visits only,
+// so for them it goes straight to the full site form (no picker). What ISCs logged as dealer / influencer /
+// contractor / office between v4.90 and v5.06 stays in ISC_Visits and still shows in reports; the ISC's own
+// My Activity tab, which listed only those, is gone from their navigation.
 function onFabClick() {
-  if (['isc','bdo','asm','rsm'].includes(currentUser.role)) openActivityPicker();   // v4.90: ISCs pick a type too
+  if (['bdo','asm','rsm'].includes(currentUser.role)) openActivityPicker();
   else showNewEntryModal();
 }
 
