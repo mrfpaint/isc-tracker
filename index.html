@@ -6,7 +6,7 @@
 <!-- THE APP VERSION - bump it HERE and nowhere else. The sign-in screen shows this text, and the update
      check on every phone reads only the first 4,000 bytes of this page looking for it, so it must stay
      up here in the head (v5.02: it used to sit 60,000 bytes down, so no phone was ever offered an update). -->
-<meta name="app-version" content="FIELD ONE · v5.04">
+<meta name="app-version" content="FIELD ONE · v5.05">
 <title>MRF Vapocure FIELD ONE</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -4483,6 +4483,36 @@ const ACT_TYPE_COL = {
   'Work Along':'workAlong', 'Office':'office',
 };
 
+// v5.05: the purposes of one dealer visit, added to a person's tally for the Field activity report.
+// Per purpose (keyed as in DEALER_PURPOSES): n = visits with that purpose, sums = its number fields
+// added up, remarks = one {d, text} per remark. A visit logged before v5.04 has a single purpose name
+// and no purposeDetails: it counts towards that purpose, and its visit remark is taken as the remark.
+function _repTallyPurposes(purp, v, d) {
+  const det = parsePurposeDetails(v), has = Object.keys(det).length > 0;
+  const names = String(v.purpose||'').split(',').map(s=>s.trim());
+  const dealer = String(v.partyFirm||v.partyName||'').trim();
+  DEALER_PURPOSES.forEach(p=>{
+    const f = det[p.key];
+    if (!f && (has || !names.includes(p.name))) return;
+    const g = purp[p.key] || (purp[p.key] = {n:0, sums:{}, remarks:[]});
+    g.n++;
+    p.fields.forEach(fd=>{ if (fd.type==='number') g.sums[fd.k] = (g.sums[fd.k]||0) + (Number((f||{})[fd.k])||0); });
+    const rem = String(f ? (f.remarks||'') : (v.remarks||'')).trim();
+    if (rem) g.remarks.push({d, text:(dealer ? dealer+': ' : '') + rem});
+  });
+}
+// The purpose columns of the Field activity report, in the order the business asked for: [key in
+// DEALER_PURPOSES, column name, [number field, column name]...]. Each also gets a "<name> Remarks" column.
+const REP_PURPOSE_COLS = [
+  ['newOrder','Order',['qty','Order Qty'],['value','Order Value']],
+  ['collection','Collection',['value','Collection Value']],
+  ['schemeDetails','Scheme'],
+  ['machineConversion','Machine conversion',['amount','Machine conversion Amount']],
+  ['dealershipOpening','Dealership opening'],
+  ['competitorScheme','Competitor scheme'],
+  ['others','Others'],
+];
+
 async function _repLoadData(dates) {
   const dateSet = new Set(dates);
   // same role-based scoping as the Activity tab; v4.93: an ISC / ST / BDO without a region grant gets only their own ISC rows
@@ -4501,7 +4531,7 @@ async function _repLoadData(dates) {
   const map = {};   // pid -> {p, att:{date:status}, attTime:{date:check-in time}, actDates:Set, one counter per report column}
   people.forEach(p=>{ map[String(p.id)] = {p, att:{}, attTime:{}, actDates:new Set(), dealerKeySet:new Set(), uniqueDealers:0, repeatVisits:0, newSites:0, existingSites:0, updates:0,
     dealer:0, contractor:0, influencer:0, workAlong:0, office:0, other:0, converted:0, convValue:0, convNoInvoice:0,
-    orderVol:0, orderDealers:{}, sampled:0, dealerOrders:{}}; });   // v4.81: litres and dealer codes from the Order Details lines of the conversions in range
+    orderVol:0, orderDealers:{}, sampled:0, dealerOrders:{}, purp:{}}; });   // v4.81: litres and dealer codes from the Order Details lines of the conversions in range
   // Name lookups, used only when a record's ids match nobody. SKIP blank names: a nameless person
   // would otherwise become the catch-all for every record whose name fields are blank (the "6031
   // visits on a nameless row" bug). byName is keyed by LEVEL so that people who share a name across
@@ -4602,7 +4632,7 @@ async function _repLoadData(dates) {
         else map[pid].newSites++;
       } else {
         map[pid][ACT_TYPE_COL[t] || 'other']++;   // 'other' catches any activity type added later
-        if (t==='Dealer') dealerRows.push({pid, h:dealerIdx.add(v), d, v});   // v4.66
+        if (t==='Dealer') { dealerRows.push({pid, h:dealerIdx.add(v), d, v}); _repTallyPurposes(map[pid].purp, v, d); }   // v4.66, v5.05
       }
       map[pid].actDates.add(d);
     }
@@ -4903,6 +4933,7 @@ async function runReport() {
       // them their counts leave Total, so the row still adds up. _repLoadData still tallies both, and an
       // update day still counts as an active day in the Ghost report.
       const COL = ['newSites','existingSites','dealer','contractor','influencer','workAlong','office'];
+      const MON3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
       const teamDealers = new Set();   // v4.66: distinct dealers across everyone kept in the table — a union, never a sum
       // v4.61: same leaver handling as the other two reports (_repPersonDays) — Vacant slots and people
       // with no working days in the range are dropped, leavers inside the range are kept and flagged.
@@ -4921,18 +4952,31 @@ async function runReport() {
         // Converted and Conv. value they describe entries already counted, so they stay out of Total.
         const r2 = n => Math.round(n*100)/100;
         const orderDealers = Object.keys(x.orderDealers).sort().map(c=>`${c} (${r2(x.orderDealers[c])} L)`).join(', ');
-        rows.push([x.p.name, x.p._role, ...chain(x.p), x.p.region||'', pd.status, ...cells.slice(0,3), x.uniqueDealers, x.repeatVisits, ...cells.slice(3), x.converted, orderDealers||'—', r2(x.orderVol), x.convValue, total]);
+        // v5.05: what the dealer visits were for — per purpose, the number of visits with it, its Qty /
+        // Value / Amount added up, and every remark in the range (date and dealer first, oldest first).
+        // They describe Dealer visits already inside Total, so they stay out of it.
+        const purpCells = REP_PURPOSE_COLS.flatMap(([key,,...nums])=>{
+          const g = x.purp[key] || {n:0, sums:{}, remarks:[]};
+          const rem = g.remarks.slice().sort((a,b)=>a.d.localeCompare(b.d))
+            .map(r=>`${parseInt(r.d.slice(8),10)} ${MON3[parseInt(r.d.slice(5,7),10)-1]} · ${r.text}`).join(' | ');
+          return [g.n, ...nums.map(([k])=>r2(g.sums[k]||0)), rem];
+        });
+        rows.push([x.p.name, x.p._role, ...chain(x.p), x.p.region||'', pd.status, ...cells.slice(0,3), x.uniqueDealers, x.repeatVisits, ...cells.slice(3), ...purpCells, x.converted, orderDealers||'—', r2(x.orderVol), x.convValue, total]);
       });
       rows.sort((a,b)=>b[b.length-1]-a[a.length-1]);
       const H = ['Name','Role','ST / BDO','ASM','RSM','Region','Status','New sites','Existing sites',
                  'Dealer visits','Unique dealers','Repeat visits','Contractor','Influencer','Work along','Office',
+                 ...REP_PURPOSE_COLS.flatMap(([,name,...nums])=>[name, ...nums.map(n=>n[1]), name+' Remarks']),
                  'Converted','Order dealers','Order vol (L)','Conv. value','Total'];
       const at = name => H.indexOf(name);
       const tot=(name)=>rows.reduce((s,r)=>s+r[at(name)],0);
       const inr=(n)=>'₹'+Number(n||0).toLocaleString('en-IN');
       const totConvValue = tot('Conv. value');
       // Format the value column for display AFTER computing totals (CSV export reuses these cells).
-      const dispRows = rows.map(r=>{ const c=r.slice(); c[at('Conv. value')]=c[at('Conv. value')]?inr(c[at('Conv. value')]):'—'; return c; });
+      const expRows = rows.map(r=>{ const c=r.slice(); c[at('Conv. value')]=c[at('Conv. value')]?inr(c[at('Conv. value')]):'—'; return c; });
+      // On screen a Remarks cell wraps inside a fixed width (every other cell is one line); the export keeps the plain text.
+      const remAt = H.map((h,i)=>h.endsWith(' Remarks') ? i : -1).filter(i=>i>=0);
+      const dispRows = expRows.map(r=>{ const c=r.slice(); remAt.forEach(i=>{ c[i] = c[i] ? `<div style="white-space:normal;min-width:220px;max-width:320px">${escapeHtml(c[i])}</div>` : ''; }); return c; });
       const card=(label,val,cls='')=>`<div class="stat-card ${cls}"><div class="stat-value">${val}</div><div class="stat-label">${label}</div></div>`;
       html = `<div class="stats-row">`
         + card('New sites', tot('New sites'), 'green')
@@ -4950,6 +4994,7 @@ async function runReport() {
         + `</div>`
         + (noInvoice ? `<div class="alert alert-info" style="margin-bottom:12px">📦 Conv. value is the Order Details total of each converted site (DPL value). ${noInvoice} conversion${noInvoice>1?'s':''} in this range ${noInvoice>1?'have':'has'} no order value and ${noInvoice>1?'are':'is'} counted at ₹0 — open the entry and fill Material and Vol (L) in Order Details to include it.</div>` : '')
         + _repTable(H, dispRows);
+      _repRows = expRows;   // v5.05: the export takes the Remarks cells as plain text
     }
 
     else if (type==='iscdealers') {
