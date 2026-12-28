@@ -6,7 +6,7 @@
 <!-- THE APP VERSION - bump it HERE and nowhere else. The sign-in screen shows this text, and the update
      check on every phone reads only the first 4,000 bytes of this page looking for it, so it must stay
      up here in the head (v5.02: it used to sit 60,000 bytes down, so no phone was ever offered an update). -->
-<meta name="app-version" content="FIELD ONE · v5.03">
+<meta name="app-version" content="FIELD ONE · v5.04">
 <title>MRF Vapocure FIELD ONE</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -2070,7 +2070,12 @@
       </div>
       <div id="ap-gps-status" style="font-size:11px;color:var(--gray);margin-top:4px"></div>
     </div>
-    <div class="form-group"><label class="form-label">Purpose</label><select class="form-select" id="ap-purpose">
+    <div class="form-group" id="ap-purposes-group" style="display:none">
+      <label class="form-label">Purpose of visit *</label>
+      <div style="font-size:11px;color:var(--gray);margin:-2px 0 8px">Tick one or more</div>
+      <div id="ap-purposes"></div>
+    </div>
+    <div class="form-group" id="ap-purpose-group"><label class="form-label">Purpose</label><select class="form-select" id="ap-purpose">
       <option value="">— Select —</option>
       <option>Introduction / First Visit</option>
       <option>Follow-up</option>
@@ -3352,7 +3357,27 @@ async function DATA_addActivity(sheet, rec) {
   const cache = ACTIVITY_SHEET_CACHE[sheet] || 'bdo_visits';
   const arr = LDB.arr(cache); arr.push(rec); LDB.set(cache, arr);
   if (sheet==='ISC_Visits') await ensureIscVisitsSheet();   // v4.90
+  if ('purposeDetails' in rec) await ensurePurposeDetailsCol(sheet);
   if (isConfigured()) await sheetsAppend(sheet, rec);
+}
+
+// A dealer visit's per-purpose fields are saved in a purposeDetails column. sheetsAppend only sends
+// the columns the sheet already has, so the column is added to a visits sheet before the first row
+// that needs it (same approach as ensureExpensesSheet).
+const _purposeColReady = {};
+async function ensurePurposeDetailsCol(sheet) {
+  if (_purposeColReady[sheet] || !isConfigured()) return;
+  const head = async () => {
+    const r = await fetch(`${WORKER_URL}/sheets/read?sheet=${encodeURIComponent(sheet+'!1:1')}`);
+    return r.ok ? ((await r.json()).values?.[0] || []) : [];
+  };
+  let cols = await head();
+  if (cols.length && !cols.includes('purposeDetails')) {
+    await repairSheetHeaders(sheet, [...cols, 'purposeDetails']);
+    cols = await head();
+  }
+  if (!cols.includes('purposeDetails')) throw new Error('Could not set up the purpose details column — please tell IT');
+  _purposeColReady[sheet] = true;
 }
 
 // Patches an existing activity row (matched by id) — local cache first for instant UI, then the sheet.
@@ -3361,6 +3386,7 @@ async function DATA_updateActivity(sheet, id, updates) {
   const arr = LDB.arr(cache);
   const i = arr.findIndex(r=>String(r.id)===String(id));
   if (i >= 0) { arr[i] = {...arr[i], ...updates}; LDB.set(cache, arr); }
+  if ('purposeDetails' in updates) await ensurePurposeDetailsCol(sheet);
   if (isConfigured()) await sheetsUpdate(sheet, 'id', id, updates);
 }
 
@@ -5051,13 +5077,103 @@ async function renderBDOSites(filter) {
 // Dealer visits get their own purpose list (per business requirement for ST/SE/BDO/BDE dealer calls);
 // the other party types keep the generic visit purposes.
 const GENERIC_PURPOSES = ['Introduction / First Visit','Follow-up','Product Demo','Order Discussion','Payment Follow-up','Complaint / Service','Other'];
+// A dealer visit can have several purposes at once: each is a tick-box on the form that opens its own
+// fields. `key` and each field's `k` are what is stored (as JSON, in the purposeDetails column), so
+// they must not change once visits have been saved; `name` and `label` are only what is shown.
+const _PF_REMARKS = {k:'remarks', label:'Remarks', type:'text'};
+const DEALER_PURPOSES = [
+  {key:'newOrder',          name:'New Order',          fields:[{k:'qty',label:'Qty',type:'number',req:true},{k:'value',label:'Value (₹)',type:'number',req:true},_PF_REMARKS]},
+  {key:'schemeDetails',     name:'Scheme Details',     fields:[_PF_REMARKS]},
+  {key:'collection',        name:'Collection – O/S',   fields:[{k:'value',label:'Value (₹)',type:'number',req:true},_PF_REMARKS]},
+  {key:'machineConversion', name:'Machine conversion', fields:[{k:'amount',label:'Amount (₹)',type:'number',req:true},_PF_REMARKS]},
+  {key:'dealershipOpening', name:'Dealership Opening', fields:[_PF_REMARKS]},
+  {key:'competitorScheme',  name:'Competitor Scheme',  fields:[_PF_REMARKS]},
+  {key:'others',            name:'Others',             fields:[{..._PF_REMARKS, req:true}]},
+];
+
+// The saved purposeDetails of an activity row as an object ({} when blank or unreadable).
+function parsePurposeDetails(a) {
+  try { const o = JSON.parse((a && a.purposeDetails) || '{}'); return o && typeof o==='object' ? o : {}; }
+  catch(e) { return {}; }
+}
+
+// Draws the tick-box purposes for a visit type that has them (dealers) and hides the plain dropdown;
+// for the other types it does the reverse. `purposeStr` / `details` prefill the form when editing.
+function renderPurposeChecks(cfg, purposeStr, details) {
+  const list = cfg.purposeFields;
+  document.getElementById('ap-purposes-group').style.display = list ? '' : 'none';
+  document.getElementById('ap-purpose-group').style.display  = list ? 'none' : '';
+  const box = document.getElementById('ap-purposes');
+  if (!list) { box.innerHTML = ''; return; }
+  const ticked = String(purposeStr||'').split(',').map(s=>s.trim()).filter(Boolean);
+  details = details || {};
+  box.innerHTML = list.map((p,i)=>{
+    const on = ticked.includes(p.name) || !!details[p.key];
+    const d = details[p.key] || {};
+    const nums = p.fields.filter(f=>f.type==='number'), texts = p.fields.filter(f=>f.type!=='number');
+    const lab = f => `<label class="form-label" style="font-size:11px;margin-bottom:3px">${escapeHtml(f.label)}${f.req?' *':''}</label>`;
+    return `<div id="ap-pr-${i}" style="border:1px solid ${on?'var(--dark)':'var(--border)'};border-radius:10px;margin-bottom:8px;background:${on?'#f9fafb':'#fff'}">
+      <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;font-size:14px;font-weight:500">
+        <input type="checkbox" id="ap-pc-${i}" ${on?'checked':''} onchange="togglePurposeRow(${i})" style="width:18px;height:18px;flex-shrink:0">
+        <span>${escapeHtml(p.name)}</span>
+      </label>
+      <div id="ap-ps-${i}" style="display:${on?'':'none'};padding:0 12px 12px">
+        ${nums.length?`<div style="display:flex;gap:8px;margin-bottom:8px">${nums.map(f=>`<div style="flex:1;min-width:0">${lab(f)}<input type="number" inputmode="decimal" min="0" step="any" class="form-input" id="ap-pf-${i}-${f.k}" value="${escapeHtml(String(d[f.k]??''))}"></div>`).join('')}</div>`:''}
+        ${texts.map(f=>`<div>${lab(f)}<textarea class="form-input" rows="2" id="ap-pf-${i}-${f.k}">${escapeHtml(String(d[f.k]??''))}</textarea></div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function togglePurposeRow(i) {
+  const on = document.getElementById('ap-pc-'+i).checked;
+  const row = document.getElementById('ap-pr-'+i);
+  document.getElementById('ap-ps-'+i).style.display = on ? '' : 'none';
+  row.style.borderColor = on ? 'var(--dark)' : 'var(--border)';
+  row.style.background = on ? '#f9fafb' : '#fff';
+}
+
+// Reads the ticked purposes off the form. Returns {error} when nothing is ticked or a compulsory
+// field of a ticked purpose is missing, otherwise {purpose:'A, B', details:'<json>'}.
+function collectPurposeChecks(cfg) {
+  const names = [], details = {};
+  for (let i = 0; i < cfg.purposeFields.length; i++) {
+    const p = cfg.purposeFields[i];
+    if (!document.getElementById('ap-pc-'+i).checked) continue;
+    const d = {};
+    for (const f of p.fields) {
+      const v = String(document.getElementById(`ap-pf-${i}-${f.k}`).value||'').trim();
+      const what = f.label.replace(' (₹)','');
+      if (f.req && !v) return {error:`Enter ${what} for ${p.name}`};
+      if (f.type==='number' && v && !(Number(v) > 0)) return {error:`${what} for ${p.name} must be more than 0`};
+      d[f.k] = v;
+    }
+    names.push(p.name); details[p.key] = d;
+  }
+  if (!names.length) return {error:'Select at least one purpose of visit'};
+  return {purpose:names.join(', '), details:JSON.stringify(details)};
+}
+
+// One-line summary of a dealer visit's purposes for the activity list, e.g.
+// "New Order: Qty 5, ₹12,000 · Collection – O/S: ₹5,000". Blank for rows with no purposeDetails.
+function purposeSummary(a) {
+  const det = parsePurposeDetails(a);
+  return DEALER_PURPOSES.filter(p=>det[p.key]).map(p=>{
+    const d = det[p.key];
+    const bits = p.fields.filter(f=>f.type==='number' && d[f.k]!=='' && d[f.k]!=null).map(f=>
+      f.label.includes('₹') ? '₹'+Number(d[f.k]).toLocaleString('en-IN') : `${f.label} ${d[f.k]}`);
+    return p.name + (bits.length ? ': '+bits.join(', ') : '');
+  }).join(' · ');
+}
+
 const PARTY_CONFIG = {
   'Dealer': {
     title:'Log Dealer Visit', noun:'dealer',
     codeLabel:'Dealer Code', codePlaceholder:'6-digit dealer code',
     nameLabel:'Contact Person Name *', firmLabel:'Dealer Shop Name',
     subTypeLabel:'Dealer Type', subTypes:['Machine Dealer','Non-Machine Dealer'],
-    purposes:['New Order','Scheme Details','Collection – O/S','Machine conversion'],
+    purposes:DEALER_PURPOSES.map(p=>p.name),
+    purposeFields:DEALER_PURPOSES,
   },
   'Influencer': {
     title:'Log Influencer Visit', noun:'influencer',
@@ -5256,6 +5372,7 @@ async function openActivityForm(type) {
   document.getElementById('ap-modechoice-group').style.display = '';
   applyPartyConfig(cfg);
   setPurposeOptions(cfg.purposes);
+  renderPurposeChecks(cfg);
   ['ap-code','ap-name','ap-firm','ap-mobile','ap-email','ap-purpose','ap-remarks','ap-gps','ap-search','ap-machinetype'].forEach(id=>sv(id,''));
   toggleMachineType();
   const g=document.getElementById('ap-gps'); if(g) delete g.dataset.raw;
@@ -5339,6 +5456,7 @@ function editActivity(id) {
   document.getElementById('ap-existing-group').style.display = 'none';
   applyPartyConfig(cfg, a.partySubType||'');
   setPurposeOptions(cfg.purposes, a.purpose||'');
+  renderPurposeChecks(cfg, a.purpose||'', parsePurposeDetails(a));
   sv('ap-code', a.partyCode||''); sv('ap-name', a.partyName||''); sv('ap-firm', a.partyFirm||'');
   sv('ap-mobile', a.partyMobile||''); sv('ap-email', a.partyEmail||''); sv('ap-subtype', a.partySubType||'');
   toggleMachineType(); sv('ap-machinetype', a.partyMachineType||'');
@@ -5423,6 +5541,14 @@ async function saveActivityParty() {
   if (!f.name) return showToast('⚠️ Name is required');
   if (!visitDate) return showToast('⚠️ Visit date is required');
   if (isMachineDealerSelected() && !f.machineType) return showToast('⚠️ Please select the machine type');
+  // Dealer visits: tick-box purposes with their own fields; the other types keep the single dropdown.
+  const pcfg = PARTY_CONFIG[type] || {};
+  let purposeCols = {purpose: gv('ap-purpose')};
+  if (pcfg.purposeFields) {
+    const pc = collectPurposeChecks(pcfg);
+    if (pc.error) return showToast('⚠️ '+pc.error);
+    purposeCols = {purpose: pc.purpose, purposeDetails: pc.details};
+  }
 
   // Edit mode — patch the original activity row and stop (master record is left untouched).
   const editId = gv('ap-activity-id');
@@ -5433,7 +5559,7 @@ async function saveActivityParty() {
       await DATA_updateActivity(activitySheetFor(currentUser), editId, {
         visitDate,
         gps: gv('ap-gps'), gpsRaw: document.getElementById('ap-gps')?.dataset.raw || '',
-        purpose: gv('ap-purpose'), remarks: gv('ap-remarks').trim(),
+        ...purposeCols, remarks: gv('ap-remarks').trim(),
         partyCode:f.code, partyName:f.name, partyFirm:f.firm,
         partyMobile:f.mobile, partyEmail:f.email, partySubType:f.subType,
         partyMachineType:f.machineType,
@@ -5468,7 +5594,7 @@ async function saveActivityParty() {
       ...baseActivityRow(type),
       visitDate,
       gps: gv('ap-gps'), gpsRaw: document.getElementById('ap-gps')?.dataset.raw || '',
-      purpose: gv('ap-purpose'), remarks: gv('ap-remarks').trim(),
+      ...purposeCols, remarks: gv('ap-remarks').trim(),
       partyId, partyCode:f.code, partyName:f.name, partyFirm:f.firm,
       partyMobile:f.mobile, partyEmail:f.email, partySubType:f.subType,
       partyMachineType:f.machineType,
@@ -5600,7 +5726,9 @@ function exportMyActivity() {
   const roleLabel = currentUser.role==='isc' ? 'ISC' : currentUser.role==='asm' ? 'ASM' : currentUser.role==='rsm' ? (currentUser.empRole||'RSM') : (currentUser.empRole||(currentUser.isST?'ST':'BDO'));
   const dayName = ds => { try { return new Date(ds+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short'}); } catch(e){ return ''; } };
   const headers = ['Date','Day','Employee','Role','Region','Emp No','Activity type','Name','Firm / Customer','Code','Mobile',
-                   'Address','Sub-type / Build type','Stage','Site value (₹)','New party','Purpose / Remarks','Location','Logged at'];
+                   'Address','Sub-type / Build type','Stage','Site value (₹)','New party','Purpose / Remarks',
+                   ...DEALER_PURPOSES.flatMap(p=>p.fields.map(f=>`${p.name} ${f.label}`)),   // one column per dealer-purpose field
+                   'Location','Logged at'];
   const byDate = {};
   rows.forEach(a=>{ const k = String(a.visitDate||''); if (!byDate[k]) byDate[k] = []; byDate[k].push(a); });
 
@@ -5622,7 +5750,12 @@ function exportMyActivity() {
       const stage = isSite ? (a.siteStage||'') : '';
       const value = isSite && a.siteValue ? Number(a.siteValue) : '';
       const purpose = [a.purpose, a.remarks].filter(Boolean).join(' — ');
-      out.push([...base, t, name, firm, code, mob, addr, sub, stage, value, a.isNewParty||'', purpose, a.gps||'', a.createdAt||'']);
+      const det = parsePurposeDetails(a);
+      const detCols = DEALER_PURPOSES.flatMap(p=>p.fields.map(f=>{
+        const v = (det[p.key]||{})[f.k];
+        return v==null || v==='' ? '' : f.type==='number' ? Number(v) : v;
+      }));
+      out.push([...base, t, name, firm, code, mob, addr, sub, stage, value, a.isNewParty||'', purpose, ...detCols, a.gps||'', a.createdAt||'']);
     });
   });
 
@@ -5693,7 +5826,7 @@ async function renderMyActivity() {
       const extra = isSite
         ? [a.buildType, a.siteStage, a.siteValue?('₹'+Number(a.siteValue).toLocaleString('en-IN')):''].filter(Boolean).map(escapeHtml).join(' · ')
         : (isJoint || isOffice) ? ''
-        : [a.partySubType, a.partyMachineType, a.purpose].filter(Boolean).map(escapeHtml).join(' · ');
+        : [a.partySubType, a.partyMachineType, purposeSummary(a) || a.purpose].filter(Boolean).map(escapeHtml).join(' · ');
       return `<div class="entry-card" style="cursor:default">
         <div class="entry-card-top">
           <div style="flex:1">
