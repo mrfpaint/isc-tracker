@@ -6,7 +6,7 @@
 <!-- THE APP VERSION - bump it HERE and nowhere else. The sign-in screen shows this text, and the update
      check on every phone reads only the first 4,000 bytes of this page looking for it, so it must stay
      up here in the head (v5.02: it used to sit 60,000 bytes down, so no phone was ever offered an update). -->
-<meta name="app-version" content="FIELD ONE · v5.05">
+<meta name="app-version" content="FIELD ONE · v5.06">
 <title>MRF Vapocure FIELD ONE</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -3571,6 +3571,10 @@ function showScreen(id) {
 // doBDOLogin() below already worked this way; this is the same rule for the other three screens.
 // An EMPTY remote list counts as "could not check", never as "no such user" — one transient blank
 // read must not lock the whole field force out of an app that is meant to work offline.
+// v5.06: shown instead of "Invalid credentials" when the password could not be checked at all - the
+// server did not answer (no internet, or an office network / firewall that blocks it) and this
+// device has no saved copy of the account to fall back on.
+const NO_SERVER_MSG = "Can't reach the server, so your sign-in could not be checked. Check your internet connection, or switch to mobile data - some office networks block the app.";
 async function loginLookup(fetchRemote, cacheKey, matches) {
   let remote = null;
   if (isConfigured()) {
@@ -3616,7 +3620,7 @@ async function doLogin() {
       if (live) cacheLoginRecord('iscs', currentUser);
       launchApp(); return;
     }
-    showAlert('alert-login','Invalid username or password. Contact your ASM if you are new.','error');
+    showAlert('alert-login', (!live && isConfigured()) ? NO_SERVER_MSG : 'Invalid username or password. Contact your ASM if you are new.','error');
   } catch(e) { showAlert('alert-login','Error: '+e.message,'error'); console.error(e); }
   finally { setLoading(false); }
 }
@@ -3633,7 +3637,10 @@ async function doHeadLogin(kind) {   // kind: 'nsh' | 'shnh'
   try {
     const srv = isConfigured() ? await serverLogin('rsm', u, p) : null;
     if (srv && !srv.ok) { showAlert(alertId,'Invalid credentials.','error'); return; }
-    const rsms = isConfigured() ? await DATA_getRSMs() : LDB.arr('rsms');
+    // v5.06: read here rather than through DATA_getRSMs() so an unreachable server is known (it falls back to the saved copy silently)
+    let rsms, live = true;
+    if (isConfigured()) { try { rsms = await sheetsGet('RSMs'); } catch(e) { live = false; rsms = LDB.arr('rsms'); console.warn('Login: server unreachable, using saved copy -', e.message); } }
+    else rsms = LDB.arr('rsms');
     const hit = rsms.find(r=>(srv ? isLoginRow(srv,r) : ((r.username||'').toLowerCase()===u&&(r.password||'').toLowerCase()===p))&&String(r.status||'Active').toLowerCase()!=='inactive');
     if (hit && srv && !hit.password) hit.password = p;
     const zone = hit ? headZoneOf(hit) : null;
@@ -3646,7 +3653,7 @@ async function doHeadLogin(kind) {   // kind: 'nsh' | 'shnh'
       launchApp(); return;
     }
     if (hit) { showAlert(alertId, zone ? 'This account belongs to the other head login screen.' : 'This is an RSM account — please use the RSM login.','error'); return; }
-    showAlert(alertId,'Invalid credentials.','error');
+    showAlert(alertId, live ? 'Invalid credentials.' : NO_SERVER_MSG,'error');
   } catch(e) { showAlert(alertId,'Error: '+e.message,'error'); }
   finally { setLoading(false); }
 }
@@ -3669,7 +3676,7 @@ async function doASMLogin() {
       if (live) cacheLoginRecord('asms', asm);
       currentUser={...asm,role:'asm'}; launchApp(); return;
     }
-    showAlert('alert-asm-login','Invalid ASM credentials.','error');
+    showAlert('alert-asm-login', (!live && isConfigured()) ? NO_SERVER_MSG : 'Invalid ASM credentials.','error');
   } catch(e) { showAlert('alert-asm-login','Error: '+e.message,'error'); console.error(e); }
   finally { setLoading(false); }
 }
@@ -3690,7 +3697,7 @@ async function doRSMLogin() {
       if (live) cacheLoginRecord('rsms', rsm);
       currentUser={...rsm,role:'rsm'}; launchApp(); return;
     }
-    showAlert('alert-rsm-login','Invalid RSM credentials.','error');
+    showAlert('alert-rsm-login', (!live && isConfigured()) ? NO_SERVER_MSG : 'Invalid RSM credentials.','error');
   } catch(e) { showAlert('alert-rsm-login','Error: '+e.message,'error'); }
   finally { setLoading(false); }
 }
@@ -3704,9 +3711,9 @@ async function doAdminLogin() {
     // 1) Try central admin list from the Google Sheet (sheet name: Admins)
     // v5.01: the worker checks the password when it can; the built-in fallback below is unchanged
     const srv = await serverLogin('admin', u, p);
-    let admins = [];
+    let admins = [], adminsUnreachable = false;
     try { admins = (await sheetsGet('Admins')).filter(a=>String(a.username||'').trim() && String(a.status||'Active')!=='Inactive'); }
-    catch(e) { console.warn('Admins sheet not reachable:', e.message); }
+    catch(e) { adminsUnreachable = true; console.warn('Admins sheet not reachable:', e.message); }
     // 2) Fallback to local default ONLY if the sheet has no admins (first-time setup / offline)
     if (!admins.length) {
       if (!LDB.arr('admins').length) LDB.set('admins',[{username:'admin',password:'admin123',name:'System Admin',role:'admin'}]);
@@ -3720,7 +3727,7 @@ async function doAdminLogin() {
       currentUser = {...admin, role:'admin', viewOnly:isViewer};   // viewer = admin eyes, no hands
       launchApp(); return;
     }
-    showAlert('alert-admin-login','Invalid credentials.','error');
+    showAlert('alert-admin-login', adminsUnreachable ? NO_SERVER_MSG : 'Invalid credentials.','error');
   } catch(e) { showAlert('alert-admin-login','Error: '+e.message,'error'); }
   finally { setLoading(false); }
 }
@@ -3774,7 +3781,7 @@ async function doBDOLogin() {
       const lb = match(LDB.arr('bdos_login'));
       if (lb) { currentUser={...lb,empRole:(lb.role||'BDO').toUpperCase(),role:'bdo',isST:false}; launchApp(); return; }
     }
-    showAlert('alert-bdo-login','Invalid credentials. Username = Emp No, Password = Emp No.','error');
+    showAlert('alert-bdo-login', (!remoteChecked && isConfigured()) ? NO_SERVER_MSG : 'Invalid credentials. Username = Emp No, Password = Emp No.','error');
   } catch(e) { showAlert('alert-bdo-login','Error: '+e.message,'error'); console.error(e); }
   finally { setLoading(false); }
 }
